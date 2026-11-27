@@ -218,14 +218,14 @@ export default function ScenarioLab() {
     ['Rainfall total', `${nf(A.rain_mm)} mm`, `${nf(B.rain_mm)} mm`, `${diff(A.rain_mm, B.rain_mm, 0)} mm`, ratio(A.rain_mm, B.rain_mm)],
     ['Duration', `${nf(A.duration_h, 2)} h`, `${nf(B.duration_h, 2)} h`, `${diff(A.duration_h, B.duration_h, 2)} h`, ratio(A.duration_h, B.duration_h)],
     ['Average intensity', `${nf(rA.intensity, 1)} mm/h`, `${nf(rB.intensity, 1)} mm/h`, `${diff(rA.intensity, rB.intensity)} mm/h`, ratio(rA.intensity, rB.intensity)],
-    ['Soil condition', A.soil === 'wet' ? 'Wet (AMC III)' : 'Average (AMC II)', B.soil === 'wet' ? 'Wet (AMC III)' : 'Average (AMC II)', A.soil === B.soil ? 'same' : 'differs', ''],
-    ['Curve number used', rA.cnLabel, rB.cnLabel, '', ''],
+    ['Soil condition', A.soil === 'wet' ? 'Wet (AMC III)' : 'Average (AMC II)', B.soil === 'wet' ? 'Wet (AMC III)' : 'Average (AMC II)', A.soil === B.soil ? 'same' : 'differs', '—'],
+    ['Curve number used', rA.cnLabel, rB.cnLabel, '—', '—'],
     ['Runoff depth', `${nf(rA.runoff, 1)} mm`, `${nf(rB.runoff, 1)} mm`, `${diff(rA.runoff, rB.runoff)} mm`, ratio(rA.runoff, rB.runoff)],
-    ['Runoff as % of rain', `${nf(rA.runoffPct, 0)}%`, `${nf(rB.runoffPct, 0)}%`, `${diff(rA.runoffPct, rB.runoffPct, 0)} pts`, ''],
+    ['Runoff as % of rain', `${nf(rA.runoffPct, 0)}%`, `${nf(rB.runoffPct, 0)}%`, `${diff(rA.runoffPct, rB.runoffPct, 0)} pts`, '—'],
     ['Soaked into the ground', `${nf(rA.infiltrated, 1)} mm`, `${nf(rB.infiltrated, 1)} mm`, `${diff(rA.infiltrated, rB.infiltrated)} mm`, ratio(rA.infiltrated, rB.infiltrated)],
     ['Runoff volume', `${nf(rA.volume, 1)} M m³`, `${nf(rB.volume, 1)} M m³`, `${diff(rA.volume, rB.volume)} M m³`, ratio(rA.volume, rB.volume)],
     ['Volume if ALL rain ran off', `${nf(rA.volumeNoLoss, 1)} M m³`, `${nf(rB.volumeNoLoss, 1)} M m³`, `${diff(rA.volumeNoLoss, rB.volumeNoLoss)} M m³`, ratio(rA.volumeNoLoss, rB.volumeNoLoss)],
-    ['Flood-depth map', A.depth_layer ? 'Yes (HEC-RAS)' : 'Not modelled', B.depth_layer ? 'Yes (HEC-RAS)' : 'Not modelled', '', ''],
+    ['Flood-depth map', A.depth_layer ? 'Yes (HEC-RAS)' : 'Not modelled', B.depth_layer ? 'Yes (HEC-RAS)' : 'Not modelled', '—', '—'],
   ];
 
   const plain =
