@@ -56,6 +56,7 @@ vi.mock('maplibre-gl', () => {
     GeoJSONSource: class {},
     NavigationControl: class {},
     ScaleControl: class {},
+    setWorkerUrl: () => {},
   };
 });
 

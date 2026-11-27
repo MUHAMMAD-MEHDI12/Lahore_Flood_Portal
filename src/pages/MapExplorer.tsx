@@ -21,7 +21,7 @@ export default function MapExplorer() {
   const [background, setBackground] = useState<TerrainBackground>('hillshade');
   const [terrain3d, setTerrain3d] = useState(false);
   const [exaggeration, setExaggeration] = useState(15);
-  const [areaFilter, setAreaFilter] = useState<'all' | 'district' | 'model'>('all');
+  const [areaFilter, setAreaFilter] = useState<'all' | 'district' | 'model'>('district');
   const [riskClasses, setRiskClasses] = useState<number[]>([1, 2, 3, 4, 5]);
   const [picked, setPicked] = useState<{ layer: LayerConfig; props: Record<string, unknown> } | null>(
     null,

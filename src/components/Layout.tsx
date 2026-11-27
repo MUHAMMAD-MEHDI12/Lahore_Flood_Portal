@@ -93,8 +93,7 @@ export default function Layout() {
           </p>
           <p className="mt-1">
             Terrain: GEM-15 (© Google, CC-BY 4.0 — “This dataset is produced by Google”). Land cover:
-            ESA WorldCover. Soil: ISRIC SoilGrids. Basemaps: © OpenStreetMap contributors, © CARTO,
-            Esri. Flood depth: own HEC-RAS 7.0.2 model run.
+            ESA WorldCover. Soil: ISRIC SoilGrids. Basemaps: © OpenStreetMap contributors, Esri. Flood depth: own HEC-RAS 7.0.2 model run.
           </p>
         </div>
       </footer>

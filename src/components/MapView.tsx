@@ -14,21 +14,30 @@ import type { FeatureCollection } from 'geojson';
 import { asset, fetchJson } from '../lib/data';
 import type { LayerConfig, RasterMeta, TerrainMeta } from '../lib/types';
 
+// All endpoints need no API key. (CARTO's public basemaps now require a key and
+// return "API KEY REQUIRED" tiles, so they are not used.)
 export const BASEMAPS = {
   light: {
-    label: 'Light (Carto Positron)',
-    tiles: ['https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png'],
-    attribution: '© OpenStreetMap contributors © CARTO',
+    label: 'Light grey (Esri Canvas)',
+    tiles: [
+      'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+    ],
+    attribution: 'Esri, HERE, Garmin, © OpenStreetMap contributors',
+    maxzoom: 16,
   },
   dark: {
-    label: 'Dark (Carto)',
-    tiles: ['https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png'],
-    attribution: '© OpenStreetMap contributors © CARTO',
+    label: 'Dark grey (Esri Canvas)',
+    tiles: [
+      'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+    ],
+    attribution: 'Esri, HERE, Garmin, © OpenStreetMap contributors',
+    maxzoom: 16,
   },
   osm: {
     label: 'OpenStreetMap',
     tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
     attribution: '© OpenStreetMap contributors',
+    maxzoom: 19,
   },
   satellite: {
     label: 'Satellite (Esri World Imagery)',
@@ -36,8 +45,9 @@ export const BASEMAPS = {
       'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
     ],
     attribution: 'Esri, Maxar, Earthstar Geographics and the GIS User Community',
+    maxzoom: 19,
   },
-  none: { label: 'No basemap', tiles: [], attribution: '' },
+  none: { label: 'No basemap', tiles: [], attribution: '', maxzoom: 19 },
 } as const;
 
 export type BasemapKey = keyof typeof BASEMAPS;
@@ -62,7 +72,6 @@ const styleFor = (key: BasemapKey): StyleSpecification => {
       version: 8,
       sources: {},
       layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#eef2f7' } }],
-      glyphs: 'https://basemaps.cartocdn.com/fonts/{fontstack}/{range}.pbf',
     };
   }
   return {
@@ -73,11 +82,10 @@ const styleFor = (key: BasemapKey): StyleSpecification => {
         tiles: [...bm.tiles],
         tileSize: 256,
         attribution: bm.attribution,
-        maxzoom: 19,
+        maxzoom: bm.maxzoom,
       },
     },
     layers: [{ id: 'base', type: 'raster', source: 'base' }],
-    glyphs: 'https://basemaps.cartocdn.com/fonts/{fontstack}/{range}.pbf',
   };
 };
 
