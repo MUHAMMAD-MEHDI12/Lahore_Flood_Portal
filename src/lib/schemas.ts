@@ -164,3 +164,26 @@ export interface Helplines {
   note: string;
   entries: { service: string; number: string; verified: boolean }[];
 }
+
+export interface ScenarioDef {
+  id: string;
+  name: string;
+  rain_mm: number;
+  duration_h: number;
+  soil: 'normal' | 'wet';
+  depth_layer: string | null;
+  model_status?: string;
+  /** true for scenarios a visitor created in their own browser */
+  user?: boolean;
+}
+
+export interface ScenariosFile {
+  status: DataStatus;
+  title: string;
+  source: string;
+  data_date: string;
+  method_note: string;
+  areas: Record<'urban' | 'district', { label: string; area_km2: number; source: string }>;
+  presets: ScenarioDef[];
+  how_to_add_depth: string;
+}

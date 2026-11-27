@@ -1,5 +1,10 @@
 import { useMemo, useState } from 'react';
-import MapView, { BASEMAPS, type BasemapKey } from '../components/MapView';
+import MapView, {
+  BASEMAPS,
+  ELEV_RAMP,
+  type BasemapKey,
+  type TerrainBackground,
+} from '../components/MapView';
 import LayerPanel from '../components/LayerPanel';
 import { Card, ErrorBox, Legend, Loading, PageHeader, StatusBadge } from '../components/ui';
 import { useJson, useLayers } from '../lib/data';
@@ -13,6 +18,9 @@ export default function MapExplorer() {
   const [active, setActive] = useState<string[] | null>(null);
   const [opacity, setOpacity] = useState<Record<string, number>>({});
   const [basemap, setBasemap] = useState<BasemapKey>('light');
+  const [background, setBackground] = useState<TerrainBackground>('hillshade');
+  const [terrain3d, setTerrain3d] = useState(false);
+  const [exaggeration, setExaggeration] = useState(15);
   const [areaFilter, setAreaFilter] = useState<'all' | 'district' | 'model'>('all');
   const [riskClasses, setRiskClasses] = useState<number[]>([1, 2, 3, 4, 5]);
   const [picked, setPicked] = useState<{ layer: LayerConfig; props: Record<string, unknown> } | null>(
@@ -20,7 +28,11 @@ export default function MapExplorer() {
   );
 
   const layers = data?.layers ?? [];
-  const current = active ?? layers.filter((l) => l.defaultOn).map((l) => l.id);
+  const current =
+    active ??
+    layers.filter((l) => l.defaultOn && l.type !== 'raster-dem').map((l) => l.id);
+  const terrainLayer = layers.find((l) => l.type === 'raster-dem');
+  const buildings = layers.find((l) => l.type === 'geojson-extrusion');
 
   const riskOn = current.includes('hazard_risk_grid');
   const classFilter = useMemo(
@@ -36,8 +48,8 @@ export default function MapExplorer() {
   return (
     <>
       <PageHeader
-        title="Map Explorer"
-        intro="Switch layers on and off, set opacity, click a feature for its attributes, measure a distance or area, and export what you see as a PNG. Every layer carries its own data-status badge."
+        title="Map"
+        intro="Flood depth from the HEC-RAS model over the GEM-15 15 m terrain. Switch layers, turn on 3D, click a feature for details, measure, and export a PNG. Every layer carries its own data-status badge."
       />
 
       <div className="grid gap-5 lg:grid-cols-[18rem_minmax(0,1fr)]">
@@ -63,6 +75,89 @@ export default function MapExplorer() {
               No API key is used. Attribution appears in the map corner.
             </p>
           </Card>
+
+          <Card title="Terrain &amp; 3D" status={terrainLayer?.status}>
+            <label htmlFor="bg" className="mb-1 block text-xs font-medium text-slate-600">
+              GEM-15 background
+            </label>
+            <select
+              id="bg"
+              value={background}
+              onChange={(e) => setBackground(e.target.value as TerrainBackground)}
+              className="w-full rounded border border-slate-300 px-2.5 py-1.5 text-sm
+                         focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
+            >
+              <option value="off">Off</option>
+              <option value="hillshade">Hillshade (relief)</option>
+              <option value="elevation">Elevation colour</option>
+              <option value="both">Hillshade + elevation colour</option>
+            </select>
+
+            <label className="mt-3 flex items-center gap-2 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                checked={terrain3d}
+                onChange={(e) => setTerrain3d(e.target.checked)}
+                className="h-4 w-4 rounded border-slate-400 text-brand-700 focus:ring-brand-500"
+              />
+              3D view
+            </label>
+
+            {terrain3d && (
+              <div className="mt-2">
+                <label htmlFor="exag" className="block text-xs text-slate-600">
+                  Vertical exaggeration: <strong className="tabular-nums">{exaggeration}×</strong>
+                </label>
+                <input
+                  id="exag"
+                  type="range"
+                  min={1}
+                  max={40}
+                  step={1}
+                  value={exaggeration}
+                  onChange={(e) => setExaggeration(Number(e.target.value))}
+                  className="w-full accent-brand-700"
+                />
+                <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+                  Lahore has only about 25 m of relief across the whole district, so at 1× the 3D
+                  surface looks flat. Heights are exaggerated for viewing only. Hold right-click (or
+                  Ctrl + drag) to tilt and rotate.
+                </p>
+              </div>
+            )}
+
+            {(background === 'elevation' || background === 'both') && (
+              <div className="mt-3">
+                <Legend
+                  title="Elevation (m, EGM96)"
+                  items={ELEV_RAMP.map(([h, c]) => ({ colour: c, label: `${h} m` }))}
+                />
+              </div>
+            )}
+
+            <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
+              GEM-15 v1, 15 m — © Google, CC-BY 4.0, “This dataset is produced by Google”.
+              Tilt-corrected against Copernicus GLO-30 (a DEM fusion, not a survey). Flood bunds are
+              not in this surface.
+            </p>
+          </Card>
+
+          {buildings && (
+            <Card title="3D buildings" status={buildings.status}>
+              {buildings.available === false ? (
+                <p className="text-xs leading-relaxed text-slate-600">
+                  Building footprints with heights have not been supplied yet. When they arrive, save
+                  them as <code>{buildings.path}</code> with a <code>{buildings.heightField}</code>{' '}
+                  field in metres, set <code>available</code> to <code>true</code> in{' '}
+                  <code>layers.json</code>, and they will rise in 3D automatically.
+                </p>
+              ) : (
+                <p className="text-xs leading-relaxed text-slate-600">
+                  Switch on “{buildings.name}” in the layer list and enable 3D view to see heights.
+                </p>
+              )}
+            </Card>
+          )}
 
           <Card title="Zoom to area">
             <div className="flex flex-wrap gap-1.5">
@@ -132,8 +227,11 @@ export default function MapExplorer() {
             active={current}
             opacity={opacity}
             basemap={basemap}
-            height="36rem"
+            height="72vh"
             fitTo={fitTo}
+            background={background}
+            terrain3d={terrain3d}
+            exaggeration={exaggeration}
             classFilter={classFilter}
             onFeatureClick={(layer, props) => setPicked({ layer, props })}
             showMeasure
@@ -210,6 +308,7 @@ export default function MapExplorer() {
                     .filter(
                       (l) =>
                         current.includes(l.id) &&
+                        l.available !== false &&
                         l.id !== 'flood_depth_s1' &&
                         l.id !== 'hazard_risk_grid',
                     )

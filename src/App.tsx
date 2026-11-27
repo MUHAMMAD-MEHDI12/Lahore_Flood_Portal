@@ -12,6 +12,7 @@ import Historical from './pages/Historical';
 import Preparedness from './pages/Preparedness';
 import Reports from './pages/Reports';
 import Methodology from './pages/Methodology';
+import ScenarioLab from './pages/ScenarioLab';
 
 function NotFound() {
   return (
@@ -21,7 +22,7 @@ function NotFound() {
         That address does not match any section of this portal.
       </p>
       <Link to="/" className="btn btn-primary mt-4">
-        Back to the dashboard
+        Back to the map
       </Link>
     </div>
   );
@@ -31,8 +32,10 @@ export default function App() {
   return (
     <Routes>
       <Route element={<Layout />}>
-        <Route index element={<Dashboard />} />
+        <Route index element={<MapExplorer />} />
         <Route path="map" element={<MapExplorer />} />
+        <Route path="dashboard" element={<Dashboard />} />
+        <Route path="scenarios" element={<ScenarioLab />} />
         <Route path="river-rainfall" element={<RiverRainfall />} />
         <Route path="flood-extent" element={<FloodExtent />} />
         <Route path="risk" element={<Risk />} />

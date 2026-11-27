@@ -5,7 +5,8 @@
     "verified": "Real measured or officially published data.",
     "verified-model": "Real output of this project's own model. Real numbers, but a model result, not an observation.",
     "generalised": "Real data simplified for display. Do not quote areas from it.",
-    "demo": "Placeholder data that exists only to prove the interface works. Never quote it."
+    "demo": "Placeholder data that exists only to prove the interface works. Never quote it.",
+    "pending": "Layer is defined but its data has not been supplied yet. Shown as unavailable."
   },
   "layers": [
     {
@@ -14,7 +15,11 @@
       "group": "Boundaries",
       "path": "data/boundary/lahore_district.geojson",
       "type": "geojson-polygon",
-      "style": { "line": "#1e3a8a", "lineWidth": 2.5, "fill": null },
+      "style": {
+        "line": "#1e3a8a",
+        "lineWidth": 2.5,
+        "fill": null
+      },
       "units": null,
       "source": "User-supplied project boundary",
       "data_date": "2026-11-19",
@@ -29,13 +34,35 @@
       "group": "Boundaries",
       "path": "data/boundary/lahore_model_3km.geojson",
       "type": "geojson-polygon",
-      "style": { "line": "#64748b", "lineWidth": 1.5, "lineDash": [3, 3], "fill": null },
+      "style": {
+        "line": "#64748b",
+        "lineWidth": 1.5,
+        "lineDash": [
+          3,
+          3
+        ],
+        "fill": null
+      },
       "units": null,
       "source": "User-supplied project boundary",
       "data_date": "2026-11-19",
       "status": "verified",
       "area_km2": 2527.7,
       "crs": "EPSG:4326",
+      "defaultOn": true
+    },
+    {
+      "id": "gem15_terrain",
+      "name": "GEM-15 terrain, 15 m (tilt-corrected)",
+      "group": "Terrain",
+      "path": "data/terrain/{z}/{x}/{y}.png",
+      "metaPath": "data/terrain/terrain.json",
+      "type": "raster-dem",
+      "units": "m",
+      "source": "GEM-15 v1 (Google, CC-BY 4.0) — \"This dataset is produced by Google\"; tilt corrected against Copernicus GLO-30",
+      "data_date": "2026-11-19",
+      "status": "verified",
+      "crs": "EPSG:3857 tiles",
       "defaultOn": true
     },
     {
@@ -58,7 +85,12 @@
       "group": "Base features",
       "path": "data/boundary/water_worldcover.geojson",
       "type": "geojson-polygon",
-      "style": { "line": "#0369a1", "lineWidth": 0.8, "fill": "#0ea5e9", "fillOpacity": 0.65 },
+      "style": {
+        "line": "#0369a1",
+        "lineWidth": 0.8,
+        "fill": "#0ea5e9",
+        "fillOpacity": 0.65
+      },
       "units": null,
       "source": "ESA WorldCover 10 m (2021), polygonised",
       "data_date": "2021-01-01",
@@ -73,7 +105,12 @@
       "group": "Base features",
       "path": "data/boundary/builtup_worldcover.geojson",
       "type": "geojson-polygon",
-      "style": { "line": "#92400e", "lineWidth": 0.6, "fill": "#d97706", "fillOpacity": 0.28 },
+      "style": {
+        "line": "#92400e",
+        "lineWidth": 0.6,
+        "fill": "#d97706",
+        "fillOpacity": 0.28
+      },
       "units": null,
       "source": "ESA WorldCover 10 m (2021), generalised to 60 m",
       "data_date": "2021-01-01",
@@ -90,8 +127,20 @@
       "path": "data/demo/hazard_risk_grid.geojson",
       "type": "geojson-classified",
       "classField": "risk_class",
-      "classLabels": { "1": "Very low", "2": "Low", "3": "Moderate", "4": "High", "5": "Very high" },
-      "classColours": { "1": "#eff6ff", "2": "#bfdbfe", "3": "#60a5fa", "4": "#2563eb", "5": "#1e3a8a" },
+      "classLabels": {
+        "1": "Very low",
+        "2": "Low",
+        "3": "Moderate",
+        "4": "High",
+        "5": "Very high"
+      },
+      "classColours": {
+        "1": "#eff6ff",
+        "2": "#bfdbfe",
+        "3": "#60a5fa",
+        "4": "#2563eb",
+        "5": "#1e3a8a"
+      },
       "units": "class 1–5",
       "source": "PLACEHOLDER — no hazard, vulnerability or risk analysis has been run yet",
       "data_date": null,
@@ -105,7 +154,12 @@
       "group": "Flood model",
       "path": "data/demo/flood_extent_events.geojson",
       "type": "geojson-polygon",
-      "style": { "line": "#9d174d", "lineWidth": 1, "fill": "#db2777", "fillOpacity": 0.3 },
+      "style": {
+        "line": "#9d174d",
+        "lineWidth": 1,
+        "fill": "#db2777",
+        "fillOpacity": 0.3
+      },
       "units": null,
       "source": "PLACEHOLDER — observed extents require Sentinel-1 processing, which is not yet done",
       "data_date": null,
@@ -119,7 +173,10 @@
       "group": "River and rainfall",
       "path": "data/demo/gauges.geojson",
       "type": "geojson-point",
-      "style": { "colour": "#0c4a6e", "radius": 7 },
+      "style": {
+        "colour": "#0c4a6e",
+        "radius": 7
+      },
       "labelField": "name",
       "units": "cusecs",
       "source": "Gauge NAMES are real (Shahdara, Ravi Siphon, Balloki). Positions and all discharge values are PLACEHOLDERS.",
@@ -134,7 +191,10 @@
       "group": "Urban flooding",
       "path": "data/demo/drains.geojson",
       "type": "geojson-line",
-      "style": { "line": "#7c3aed", "lineWidth": 2 },
+      "style": {
+        "line": "#7c3aed",
+        "lineWidth": 2
+      },
       "units": "cusecs",
       "source": "PLACEHOLDER — request the real network from WASA Lahore",
       "data_date": null,
@@ -148,7 +208,10 @@
       "group": "Urban flooding",
       "path": "data/demo/pumping_stations.geojson",
       "type": "geojson-point",
-      "style": { "colour": "#7c3aed", "radius": 6 },
+      "style": {
+        "colour": "#7c3aed",
+        "radius": 6
+      },
       "labelField": "name",
       "units": "cusecs",
       "source": "PLACEHOLDER — request the real list from WASA Lahore",
@@ -163,7 +226,10 @@
       "group": "Urban flooding",
       "path": "data/demo/waterlogging_hotspots.geojson",
       "type": "geojson-point",
-      "style": { "colour": "#b45309", "radius": 6 },
+      "style": {
+        "colour": "#b45309",
+        "radius": 6
+      },
       "labelField": "name",
       "units": "ft",
       "source": "PLACEHOLDER — compile from WASA complaint records or press reports",
@@ -178,7 +244,10 @@
       "group": "Emergency response",
       "path": "data/demo/relief_camps.geojson",
       "type": "geojson-point",
-      "style": { "colour": "#16a34a", "radius": 6 },
+      "style": {
+        "colour": "#16a34a",
+        "radius": 6
+      },
       "labelField": "name",
       "units": "people",
       "source": "PLACEHOLDER — deliberately not real locations",
@@ -193,7 +262,10 @@
       "group": "Emergency response",
       "path": "data/demo/hospitals.geojson",
       "type": "geojson-point",
-      "style": { "colour": "#dc2626", "radius": 6 },
+      "style": {
+        "colour": "#dc2626",
+        "radius": 6
+      },
       "labelField": "name",
       "units": null,
       "source": "PLACEHOLDER — replace with the Punjab health facility register",
@@ -208,7 +280,10 @@
       "group": "Emergency response",
       "path": "data/demo/rescue_stations.geojson",
       "type": "geojson-point",
-      "style": { "colour": "#ea580c", "radius": 6 },
+      "style": {
+        "colour": "#ea580c",
+        "radius": 6
+      },
       "labelField": "name",
       "units": null,
       "source": "PLACEHOLDER — replace with the verified Rescue 1122 station list",
@@ -223,7 +298,10 @@
       "group": "Emergency response",
       "path": "data/demo/evacuation_points.geojson",
       "type": "geojson-point",
-      "style": { "colour": "#0891b2", "radius": 6 },
+      "style": {
+        "colour": "#0891b2",
+        "radius": 6
+      },
       "labelField": "name",
       "units": null,
       "source": "PLACEHOLDER — deliberately not real locations",
@@ -231,17 +309,77 @@
       "status": "demo",
       "crs": "EPSG:4326",
       "defaultOn": false
+    },
+    {
+      "id": "buildings_3d",
+      "name": "Buildings (3D, height)",
+      "group": "Buildings",
+      "path": "data/buildings/buildings.geojson",
+      "type": "geojson-extrusion",
+      "heightField": "height_m",
+      "style": {
+        "fill": "#94a3b8",
+        "fillOpacity": 0.9
+      },
+      "units": "m",
+      "source": "Pending — building footprints with heights to be supplied by the supervisor",
+      "data_date": null,
+      "status": "pending",
+      "available": false,
+      "crs": "EPSG:4326",
+      "defaultOn": false
     }
   ],
   "tables": [
-    { "id": "model_run",   "path": "data/real/model_run.json",          "status": "verified" },
-    { "id": "depth_area",  "path": "data/real/depth_area.json",         "status": "verified" },
-    { "id": "terrain",     "path": "data/real/terrain.json",            "status": "verified" },
-    { "id": "runoff",      "path": "data/real/runoff.json",             "status": "verified" },
-    { "id": "historical",  "path": "data/real/historical_floods.json",  "status": "verified" },
-    { "id": "rainfall",    "path": "data/demo/rainfall_hourly.json",    "status": "demo" },
-    { "id": "discharge",   "path": "data/demo/discharge_series.json",   "status": "demo" },
-    { "id": "impact",      "path": "data/demo/impact.json",             "status": "demo" },
-    { "id": "helplines",   "path": "data/demo/helplines.json",          "status": "demo" }
+    {
+      "id": "model_run",
+      "path": "data/real/model_run.json",
+      "status": "verified"
+    },
+    {
+      "id": "depth_area",
+      "path": "data/real/depth_area.json",
+      "status": "verified"
+    },
+    {
+      "id": "terrain",
+      "path": "data/real/terrain.json",
+      "status": "verified"
+    },
+    {
+      "id": "runoff",
+      "path": "data/real/runoff.json",
+      "status": "verified"
+    },
+    {
+      "id": "historical",
+      "path": "data/real/historical_floods.json",
+      "status": "verified"
+    },
+    {
+      "id": "scenarios",
+      "path": "data/scenarios.json",
+      "status": "verified"
+    },
+    {
+      "id": "rainfall",
+      "path": "data/demo/rainfall_hourly.json",
+      "status": "demo"
+    },
+    {
+      "id": "discharge",
+      "path": "data/demo/discharge_series.json",
+      "status": "demo"
+    },
+    {
+      "id": "impact",
+      "path": "data/demo/impact.json",
+      "status": "demo"
+    },
+    {
+      "id": "helplines",
+      "path": "data/demo/helplines.json",
+      "status": "demo"
+    }
   ]
 }

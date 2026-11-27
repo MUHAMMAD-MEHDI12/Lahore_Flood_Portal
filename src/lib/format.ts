@@ -35,6 +35,11 @@ export const statusMeta: Record<
     short: 'Generalised',
     cls: 'bg-amber-50 text-amber-800 border-amber-300',
   },
+  pending: {
+    label: 'Awaiting data — layer defined, nothing to show yet',
+    short: 'Pending',
+    cls: 'bg-slate-100 text-slate-600 border-slate-300',
+  },
   demo: {
     label: 'DEMO DATA — NOT FOR REAL USE',
     short: 'DEMO',
@@ -52,3 +57,21 @@ export function scsRunoff(rainMm: number, cn: number): number {
 
 /** NRCS conversion from average (AMC II) to wet (AMC III) antecedent moisture. */
 export const cnWet = (cn2: number) => (23 * cn2) / (10 + 0.13 * cn2);
+
+/** Area-weighted SCS runoff over a curve-number distribution, in mm.
+ *  This is how the district figures in runoff.json are produced: each CN class
+ *  gets its own runoff, weighted by the share of the area it covers. */
+export function scsRunoffWeighted(
+  rainMm: number,
+  dist: { cn: number; pct_area: number }[],
+  wet = false,
+): number {
+  const total = dist.reduce((s, d) => s + d.pct_area, 0) || 1;
+  return (
+    dist.reduce((s, d) => {
+      const cn = d.cn >= 100 ? 100 : wet ? Math.min(cnWet(d.cn), 99.9) : d.cn;
+      const q = cn >= 100 ? rainMm : scsRunoff(rainMm, cn);
+      return s + d.pct_area * q;
+    }, 0) / total
+  );
+}

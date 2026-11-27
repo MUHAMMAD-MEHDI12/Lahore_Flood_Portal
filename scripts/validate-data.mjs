@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = join(ROOT, 'public');
 const WARN_TEXT = 'DEMO DATA - NOT FOR REAL USE';
-const OK_STATUS = ['verified', 'verified-model', 'generalised', 'demo'];
+const OK_STATUS = ['verified', 'verified-model', 'generalised', 'demo', 'pending'];
 // Generous window around Lahore; anything outside is almost certainly a CRS mistake.
 const BOX = { w: 73.0, e: 75.5, s: 30.5, n: 32.5 };
 const REQUIRED = ['id', 'name', 'group', 'path', 'type', 'source', 'status', 'crs'];
@@ -49,6 +49,7 @@ const EXPECT_GEOM = {
   'geojson-classified': ['Polygon', 'MultiPolygon'],
   'geojson-line': ['LineString', 'MultiLineString'],
   'geojson-point': ['Point', 'MultiPoint'],
+  'geojson-extrusion': ['Polygon', 'MultiPolygon'],
 };
 
 const cfgRead = readJson('data/layers.json');
@@ -69,10 +70,42 @@ for (const L of cfg.layers) {
   if (seen.has(L.id)) err(`${tag} duplicate layer id`);
   seen.add(L.id);
   if (!OK_STATUS.includes(L.status)) err(`${tag} unknown status "${L.status}"`);
-  if (L.crs && L.crs !== 'EPSG:4326') err(`${tag} crs is ${L.crs}; the web map needs EPSG:4326`);
+  const crsOk = L.type === 'raster-dem' ? /3857/.test(L.crs ?? '') : L.crs === 'EPSG:4326';
+  if (L.crs && !crsOk) err(`${tag} crs is ${L.crs}; ${L.type === 'raster-dem' ? 'terrain tiles must be EPSG:3857' : 'the web map needs EPSG:4326'}`);
   if (L.status === 'verified' && !L.data_date) warn(`${tag} verified layer has no data_date`);
   if (L.status === 'demo' && !/placeholder|demo/i.test(L.source)) {
     warn(`${tag} demo layer whose source does not say it is a placeholder`);
+  }
+
+  // A layer whose data has not arrived yet: the entry must say so, and must
+  // already declare what it will need, but there is no file to check.
+  if (L.available === false) {
+    if (L.status !== 'pending') err(`${tag} available:false but status is "${L.status}" — use "pending"`);
+    if (L.type === 'geojson-extrusion' && !L.heightField) err(`${tag} extrusion layer needs heightField`);
+    console.log(`  --  ${L.id.padEnd(22)} pending (no data yet: ${L.path})`);
+    continue;
+  }
+  if (L.status === 'pending') err(`${tag} status "pending" but available is not false`);
+
+  if (L.type === 'raster-dem') {
+    if (!L.metaPath) { err(`${tag} raster-dem needs metaPath`); continue; }
+    const m = readJson(L.metaPath);
+    if (m.missing || m.parseError) { err(`${tag} terrain metadata missing or invalid: ${L.metaPath}`); continue; }
+    const t = m.json;
+    if (t.encoding !== 'terrarium' && t.encoding !== 'mapbox') err(`${tag} unknown DEM encoding "${t.encoding}"`);
+    const [w, s2, e, n] = t.bounds ?? [];
+    if ([w, s2, e, n].some((v) => typeof v !== 'number')) err(`${tag} terrain bounds missing`);
+    else if (w < BOX.w || e > BOX.e || s2 < BOX.s || n > BOX.n) err(`${tag} terrain bounds outside the Lahore window`);
+    // spot-check: the top-left tile at max zoom must exist
+    const z = t.maxzoom;
+    const nT = 2 ** z;
+    const x = Math.floor(((w + 180) / 360) * nT);
+    const latR = (n * Math.PI) / 180;
+    const y = Math.floor(((1 - Math.log(Math.tan(latR) + 1 / Math.cos(latR)) / Math.PI) / 2) * nT);
+    const sample = L.path.replace('{z}', z).replace('{x}', x).replace('{y}', y);
+    if (!existsSync(join(DATA, sample))) err(`${tag} expected tile not found: ${sample}`);
+    console.log(`  ok  ${L.id.padEnd(22)} terrain ${t.tiles} tiles, z${t.minzoom}-${t.maxzoom}, ${(t.bytes / 1e6).toFixed(1)} MB`);
+    continue;
   }
 
   const r = readJson(L.path);
@@ -118,6 +151,10 @@ for (const L of cfg.layers) {
   if (L.type === 'geojson-classified') {
     const missing = g.features.filter((f) => f.properties?.[L.classField] === undefined).length;
     if (missing) err(`${tag} ${missing} feature(s) missing classField "${L.classField}"`);
+  }
+  if (L.type === 'geojson-extrusion') {
+    const bad = g.features.filter((f) => typeof f.properties?.[L.heightField] !== 'number' || f.properties[L.heightField] < 0).length;
+    if (bad) err(`${tag} ${bad} building(s) without a numeric, non-negative "${L.heightField}"`);
   }
   if (L.labelField) {
     const missing = g.features.filter((f) => !f.properties?.[L.labelField]).length;

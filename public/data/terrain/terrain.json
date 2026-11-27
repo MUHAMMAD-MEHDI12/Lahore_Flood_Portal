@@ -1,0 +1,33 @@
+{
+ "status": "verified",
+ "title": "GEM-15 terrain, 15 m \u2014 tilt-corrected (raster-dem tiles)",
+ "source": "GEM-15 v1 (Google, CC-BY 4.0) \u2014 \"This dataset is produced by Google\"; long-wavelength tilt corrected against Copernicus GLO-30",
+ "data_date": "2026-11-19",
+ "encoding": "terrarium",
+ "tile_size": 256,
+ "minzoom": 8,
+ "maxzoom": 13,
+ "bounds": [
+  73.92278,
+  31.13576,
+  74.7219,
+  31.77423
+ ],
+ "datum_offset_m": 200.0,
+ "datum_note": "Tiles store elevation minus 200 m. Add 200 m to any value read from them. The offset only stops the 3D surface from dropping to sea level at the tile edge.",
+ "quantisation_m": 0.1,
+ "vertical_datum": "EGM96 (EPSG:5773), long-wavelength matched to Copernicus GLO-30",
+ "elevation_m": {
+  "p1": 196.0,
+  "p50": 210.1,
+  "p99": 226.9
+ },
+ "caveats": [
+  "DEM fusion, not a measurement: assumes Copernicus is correct at wavelengths over ~1 km.",
+  "The Ravi channel is burned 4 m below the interpolated surface; this is not surveyed bathymetry.",
+  "Flood bunds are not in this surface.",
+  "Depressions are intentionally NOT filled."
+ ],
+ "tiles": 477,
+ "bytes": 19216812
+}

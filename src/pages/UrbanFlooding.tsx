@@ -12,7 +12,7 @@ import {
   Table,
 } from '../components/ui';
 import { useJson, useLayers } from '../lib/data';
-import { cnWet, nf, scsRunoff } from '../lib/format';
+import { cnWet, nf, scsRunoff, scsRunoffWeighted } from '../lib/format';
 import type { Runoff } from '../lib/schemas';
 
 export default function UrbanFlooding() {
@@ -29,10 +29,10 @@ export default function UrbanFlooding() {
   const cnUrban = ro.data.curve_number.mean_urban;
   const cnDistrict = ro.data.curve_number.mean_district;
   const cnU = wet ? cnWet(cnUrban) : cnUrban;
-  const cnD = wet ? cnWet(cnDistrict) : cnDistrict;
 
   const qUrban = scsRunoff(rain, cnU);
-  const qDistrict = scsRunoff(rain, cnD);
+  const dist = ro.data.curve_number.distribution;
+  const qDistrict = scsRunoffWeighted(rain, dist, wet);
   const volMm3 = (qUrban / 1000) * URBAN_AREA_KM2 * 1e6 / 1e6;
 
   const curve = Array.from({ length: 41 }, (_, i) => i * 2.5);
@@ -120,9 +120,9 @@ export default function UrbanFlooding() {
                   areaStyle: { color: 'rgba(234,88,12,0.08)' },
                 },
                 {
-                  name: `Whole district (CN ${nf(cnD, 1)})`,
+                  name: `Whole district (area-weighted CN, mean ${nf(cnDistrict, 1)})`,
                   type: 'line',
-                  data: curve.map((p) => [p, Number(scsRunoff(p, cnD).toFixed(2))]),
+                  data: curve.map((p) => [p, Number(scsRunoffWeighted(p, dist, wet).toFixed(2))]),
                   showSymbol: false,
                   smooth: true,
                   lineStyle: { color: '#2563eb', width: 2.5 },

@@ -8,7 +8,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { render, screen, waitFor, cleanup } from '@testing-library/react';
+import { render, screen, waitFor, cleanup, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -88,8 +88,9 @@ afterEach(cleanup);
 
 const ROUTES: [string, string, string[]][] = [
   // path, a string that must appear, extra strings that must appear
-  ['/', 'Dashboard', ['146.5', '35.24', 'upper bound']],
-  ['/map', 'Map Explorer', ['Basemap', 'Layers']],
+  ['/', 'Terrain & 3D', ['Basemap', 'Layers', 'GEM-15 background', '3D buildings', 'Data not supplied yet']],
+  ['/dashboard', 'Dashboard', ['146.5', '35.24', 'upper bound']],
+  ['/scenarios', 'Scenario Lab', ['S1 — 30 mm in 2 h', 'S3 — 90 mm in 6 h', '11.3 mm', '63.2 mm', 'Compare two scenarios']],
   ['/river-rainfall', 'River & Rainfall', ['DEMO DATA', '219,770']],
   ['/flood-extent', 'Flood Extent', ['489.1', 'upper bound']],
   ['/risk', 'Hazard, Vulnerability & Risk', ['DEMO DATA', 'Method']],
@@ -130,14 +131,81 @@ describe('every route renders with real data', () => {
   }
 });
 
+async function renderAt(path: string) {
+  const App = (await import('../App')).default;
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <Routes>
+        <Route path="/*" element={<App />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+  await waitFor(() => expect(screen.queryByText(/Loading /)).toBeNull(), { timeout: 8000 });
+}
+
+describe('Scenario Lab', () => {
+  it('rejects an invalid scenario with inline errors and does not add it', async () => {
+    window.localStorage.clear();
+    await renderAt('/scenarios');
+    fireEvent.click(screen.getByRole('button', { name: 'Add scenario' }));
+    expect(document.body.textContent).toContain('Give the scenario a name.');
+    expect(document.body.textContent).toContain('Enter the rainfall total in mm.');
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Too much' } });
+    fireEvent.change(screen.getByLabelText('Rainfall total (mm)'), { target: { value: '900' } });
+    fireEvent.change(screen.getByLabelText('Duration (hours)'), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add scenario' }));
+    expect(document.body.textContent).toContain('Rainfall must be between 1 and 500 mm.');
+    expect(screen.queryByText('Mine')).toBeNull();
+  });
+
+  it('adds a valid scenario, selects it as B, saves it and computes it', async () => {
+    window.localStorage.clear();
+    await renderAt('/scenarios');
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Test burst' } });
+    fireEvent.change(screen.getByLabelText('Rainfall total (mm)'), { target: { value: '60' } });
+    fireEvent.change(screen.getByLabelText('Duration (hours)'), { target: { value: '1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add scenario' }));
+    const text = document.body.textContent ?? '';
+    expect(text).toContain('Added “Test burst”');
+    expect(text).toContain('B — Test burst');
+    expect(text).toContain('60.0 mm/h');
+    // 60 mm on built-up CN 90 = 35.8 mm, the published urban figure
+    expect(text).toContain('35.8 mm');
+    const stored = JSON.parse(window.localStorage.getItem('lfsa.scenarios.v1') ?? '[]');
+    expect(stored).toHaveLength(1);
+    expect(stored[0].rain_mm).toBe(60);
+  });
+});
+
 describe('data integrity reaches the UI', () => {
+  it('district runoff figures are the area-weighted SCS values', async () => {
+    const { scsRunoffWeighted } = await import('../lib/format');
+    const ro = JSON.parse(readFileSync(join(PUBLIC, 'data/real/runoff.json'), 'utf8'));
+    const dist = ro.curve_number.distribution;
+    for (const r of ro.runoff.district) {
+      expect(Math.abs(scsRunoffWeighted(r.rain_mm, dist) - r.runoff_mm), `${r.rain_mm} mm`).toBeLessThan(0.06);
+    }
+    for (const r of ro.runoff.district_wet_soil) {
+      expect(Math.abs(scsRunoffWeighted(r.rain_mm, dist, true) - r.runoff_mm), `${r.rain_mm} mm wet`).toBeLessThan(0.06);
+    }
+  });
+
+  it('terrain tiles decode to plausible Lahore elevations', async () => {
+    const t = JSON.parse(readFileSync(join(PUBLIC, 'data/terrain/terrain.json'), 'utf8'));
+    expect(t.encoding).toBe('terrarium');
+    expect(t.elevation_m.p50).toBeGreaterThan(195);
+    expect(t.elevation_m.p50).toBeLessThan(230);
+    expect(t.tiles).toBeGreaterThan(100);
+  });
+
   it('every layer in the registry has a source and a known status', () => {
     const cfg = JSON.parse(readFileSync(join(PUBLIC, 'data/layers.json'), 'utf8'));
-    const ok = ['verified', 'verified-model', 'generalised', 'demo'];
+    const ok = ['verified', 'verified-model', 'generalised', 'demo', 'pending'];
     for (const l of cfg.layers) {
       expect(l.source, `${l.id} source`).toBeTruthy();
       expect(ok, `${l.id} status`).toContain(l.status);
-      expect(l.crs).toBe('EPSG:4326');
+      if (l.type === 'raster-dem') expect(l.crs).toMatch(/3857/);
+      else expect(l.crs).toBe('EPSG:4326');
     }
   });
 
@@ -171,7 +239,7 @@ describe('data integrity reaches the UI', () => {
 
   it('no demo feature is missing its warning', () => {
     const cfg = JSON.parse(readFileSync(join(PUBLIC, 'data/layers.json'), 'utf8'));
-    for (const l of cfg.layers.filter((x: { status: string }) => x.status === 'demo')) {
+    for (const l of cfg.layers.filter((x: { status: string; available?: boolean }) => x.status === 'demo' && x.available !== false)) {
       const fc = JSON.parse(readFileSync(join(PUBLIC, l.path), 'utf8'));
       for (const f of fc.features) {
         expect(f.properties.warning, `${l.id}`).toBe('DEMO DATA - NOT FOR REAL USE');

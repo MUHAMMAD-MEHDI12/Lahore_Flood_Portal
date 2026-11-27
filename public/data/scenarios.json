@@ -1,0 +1,41 @@
+{
+  "status": "verified",
+  "title": "Rainfall scenarios",
+  "source": "Scenario definitions from the project brief. Runoff computed with the SCS curve-number method from the verified curve-number grid (runoff.json).",
+  "data_date": "2026-11-27",
+  "method_note": "Runoff and volume are computed with the SCS curve-number method, which depends on total rainfall only — duration does not change the runoff volume. Duration and intensity change WHERE and WHEN water collects, which only a HEC-RAS run can show. A flood-depth map exists only for scenarios that have actually been run in HEC-RAS.",
+  "areas": {
+    "urban":    { "label": "Built-up area only", "area_km2": 552,    "source": "ESA WorldCover class 50, cell count" },
+    "district": { "label": "Whole model area (district + 3 km)", "area_km2": 2527.7, "source": "Project boundary, UTM 43N" }
+  },
+  "presets": [
+    {
+      "id": "S1",
+      "name": "S1 — 30 mm in 2 h",
+      "rain_mm": 30,
+      "duration_h": 2,
+      "soil": "normal",
+      "depth_layer": "flood_depth_s1",
+      "model_status": "Run in HEC-RAS 7.0.2 (no infiltration, no drainage — depth is an upper bound)"
+    },
+    {
+      "id": "S2",
+      "name": "S2 — 60 mm in 4 h",
+      "rain_mm": 60,
+      "duration_h": 4,
+      "soil": "normal",
+      "depth_layer": null,
+      "model_status": "Not yet run in HEC-RAS"
+    },
+    {
+      "id": "S3",
+      "name": "S3 — 90 mm in 6 h",
+      "rain_mm": 90,
+      "duration_h": 6,
+      "soil": "normal",
+      "depth_layer": null,
+      "model_status": "Not yet run in HEC-RAS"
+    }
+  ],
+  "how_to_add_depth": "Run the scenario in HEC-RAS, export Depth (Max) from RAS Mapper, run scripts/preprocessing/make_depth_layer.py on it, register the PNG in layers.json, then set depth_layer for the scenario here."
+}

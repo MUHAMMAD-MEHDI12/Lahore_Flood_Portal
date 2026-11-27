@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 
 export const NAV = [
-  { to: '/', label: 'Dashboard', end: true },
-  { to: '/map', label: 'Map Explorer' },
+  { to: '/', label: 'Map', end: true },
+  { to: '/dashboard', label: 'Dashboard' },
+  { to: '/scenarios', label: 'Scenario Lab' },
   { to: '/river-rainfall', label: 'River & Rainfall' },
   { to: '/flood-extent', label: 'Flood Extent' },
   { to: '/risk', label: 'Hazard, Vulnerability & Risk' },

@@ -1,6 +1,6 @@
 import type { FeatureCollection } from 'geojson';
 
-export type DataStatus = 'verified' | 'verified-model' | 'generalised' | 'demo';
+export type DataStatus = 'verified' | 'verified-model' | 'generalised' | 'demo' | 'pending';
 
 export interface LayerStyle {
   line?: string | null;
@@ -23,7 +23,9 @@ export interface LayerConfig {
     | 'geojson-line'
     | 'geojson-point'
     | 'geojson-classified'
-    | 'image-raster';
+    | 'geojson-extrusion'
+    | 'image-raster'
+    | 'raster-dem';
   style?: LayerStyle;
   classField?: string;
   classLabels?: Record<string, string>;
@@ -37,6 +39,29 @@ export interface LayerConfig {
   area_caveat?: string;
   crs: string;
   defaultOn?: boolean;
+  /** false = defined but data not supplied yet */
+  available?: boolean;
+  /** property holding building height in metres (extrusion layers) */
+  heightField?: string;
+}
+
+export interface TerrainMeta {
+  status: DataStatus;
+  title: string;
+  source: string;
+  data_date: string;
+  encoding: 'terrarium' | 'mapbox';
+  tile_size: number;
+  minzoom: number;
+  maxzoom: number;
+  bounds: [number, number, number, number];
+  datum_offset_m: number;
+  datum_note: string;
+  vertical_datum: string;
+  elevation_m: { p1: number; p50: number; p99: number };
+  caveats: string[];
+  tiles: number;
+  bytes: number;
 }
 
 export interface TableConfig {

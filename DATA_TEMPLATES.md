@@ -137,6 +137,38 @@ tables on the Flood Extent and Impact pages become possible.
 `classField` must exist on every feature, and every value must have an entry in
 `classColours`.
 
+## Template: 3D buildings (when the height data arrives)
+
+The layer is already registered in `layers.json` as `buildings_3d` with
+`"available": false`. To switch it on:
+
+1. Save footprints as `public/data/buildings/buildings.geojson` — Polygon or MultiPolygon,
+   EPSG:4326.
+2. Every feature needs `height_m`: building height in metres above ground, a number ≥ 0.
+   If the data gives storeys instead, convert (about 3 m per storey) and say so in `source`.
+3. In `layers.json`, on `buildings_3d`: set `"available": true`, `"status": "verified"`,
+   write the real `source` and `data_date`.
+4. `npm run validate` checks every building has a numeric, non-negative `height_m`.
+
+```json
+{ "type": "Feature",
+  "properties": { "building_id": "B000123", "height_m": 12.5, "use": "residential" },
+  "geometry": { "type": "Polygon", "coordinates": [[[74.31, 31.52], [74.3102, 31.52], [74.3102, 31.5202], [74.31, 31.5202], [74.31, 31.52]]] } }
+```
+
+Large building sets (over ~30 MB of GeoJSON) load slowly in a browser. If that happens,
+convert them to vector tiles (PMTiles via `tippecanoe`) — the layer entry then changes,
+not the components.
+
+## Template: a new scenario with a depth map
+
+1. Run the scenario in HEC-RAS and export Depth (Max) from RAS Mapper.
+2. Run `scripts/preprocessing/make_depth_layer.py` on it to get the PNG and sidecar JSON.
+3. Register the PNG in `layers.json` (template below).
+4. In `public/data/scenarios.json`, set that scenario's `depth_layer` to the new layer id.
+
+The Scenario Lab then shows its depth map next to any other scenario's.
+
 ## Template: raster overlay
 
 ```json

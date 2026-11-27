@@ -12,7 +12,7 @@ import {
 } from 'maplibre-gl';
 import type { FeatureCollection } from 'geojson';
 import { asset, fetchJson } from '../lib/data';
-import type { LayerConfig, RasterMeta } from '../lib/types';
+import type { LayerConfig, RasterMeta, TerrainMeta } from '../lib/types';
 
 export const BASEMAPS = {
   light: {
@@ -43,6 +43,17 @@ export const BASEMAPS = {
 export type BasemapKey = keyof typeof BASEMAPS;
 
 export const LAHORE_CENTER: LngLatLike = [74.33, 31.46];
+
+/** Hypsometric ramp for the GEM-15 elevation background, in TRUE metres (EGM96). */
+export const ELEV_RAMP: [number, string][] = [
+  [196, '#1a6e3a'],
+  [204, '#78a94e'],
+  [211, '#d9d27a'],
+  [219, '#c9935a'],
+  [228, '#8c5a3c'],
+];
+
+export type TerrainBackground = 'off' | 'hillshade' | 'elevation' | 'both';
 
 const styleFor = (key: BasemapKey): StyleSpecification => {
   const bm = BASEMAPS[key];
@@ -108,6 +119,12 @@ export interface MapViewProps {
   showExport?: boolean;
   /** extra filter applied to classified layers: [field, allowedValues] */
   classFilter?: { field: string; values: (string | number)[] } | null;
+  /** GEM-15 background drawn under the data layers */
+  background?: TerrainBackground;
+  /** drape everything over the GEM-15 surface in 3D */
+  terrain3d?: boolean;
+  /** vertical exaggeration for 3D — Lahore has only ~25 m of relief */
+  exaggeration?: number;
 }
 
 export default function MapView({
@@ -122,6 +139,9 @@ export default function MapView({
   showCoordinates = false,
   showExport = false,
   classFilter = null,
+  background = 'off',
+  terrain3d = false,
+  exaggeration = 15,
 }: MapViewProps) {
   const holder = useRef<HTMLDivElement | null>(null);
   const map = useRef<MlMap | null>(null);
@@ -176,9 +196,17 @@ export default function MapView({
     const bad: string[] = [];
 
     for (const L of layers) {
+      if (L.type === 'raster-dem' || L.available === false) continue;
       const on = active.includes(L.id);
       const srcId = `src-${L.id}`;
-      const ids = [`${L.id}-fill`, `${L.id}-line`, `${L.id}-circle`, `${L.id}-label`, `${L.id}-raster`];
+      const ids = [
+        `${L.id}-fill`,
+        `${L.id}-line`,
+        `${L.id}-circle`,
+        `${L.id}-label`,
+        `${L.id}-raster`,
+        `${L.id}-extrude`,
+      ];
 
       if (!on) {
         ids.forEach((i) => m.getLayer(i) && m.removeLayer(i));
@@ -264,6 +292,31 @@ export default function MapView({
               'line-opacity': op,
             },
           });
+        } else if (L.type === 'geojson-extrusion') {
+          const hf = L.heightField ?? 'height_m';
+          m.addLayer({
+            id: `${L.id}-extrude`,
+            type: 'fill-extrusion',
+            source: srcId,
+            paint: {
+              'fill-extrusion-color': [
+                'interpolate',
+                ['linear'],
+                ['coalesce', ['get', hf], 0],
+                0,
+                '#cbd5e1',
+                15,
+                '#94a3b8',
+                40,
+                '#475569',
+                100,
+                '#1e293b',
+              ] as never,
+              'fill-extrusion-height': ['coalesce', ['get', hf], 0] as never,
+              'fill-extrusion-base': 0,
+              'fill-extrusion-opacity': 0.88 * op,
+            },
+          });
         } else if (L.type === 'geojson-point') {
           m.addLayer({
             id: `${L.id}-circle`,
@@ -292,7 +345,7 @@ export default function MapView({
         if ((m as unknown as { __measuring?: boolean }).__measuring) return;
         const hits = m.queryRenderedFeatures(e.point);
         for (const h of hits) {
-          const base = String(h.layer.id).replace(/-(fill|line|circle|label|raster)$/, '');
+          const base = String(h.layer.id).replace(/-(fill|line|circle|label|raster|extrude)$/, '');
           const L = layers.find((x) => x.id === base);
           if (L) {
             onFeatureClick(L, (h.properties ?? {}) as Record<string, unknown>);
@@ -321,8 +374,95 @@ export default function MapView({
       set(`${L.id}-line`, 'line-opacity', op);
       set(`${L.id}-circle`, 'circle-opacity', op);
       set(`${L.id}-circle`, 'circle-stroke-opacity', op);
+      set(`${L.id}-extrude`, 'fill-extrusion-opacity', 0.88 * op);
     }
   }, [opacity, layers, ready]);
+
+  /* ---------- GEM-15 background and 3D terrain ---------- */
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !ready) return;
+    const L = layers.find((l) => l.type === 'raster-dem' && l.available !== false);
+    if (!L?.metaPath) return;
+    let alive = true;
+
+    void fetchJson<TerrainMeta>(L.metaPath).then((t) => {
+      if (!alive || !map.current || !m.isStyleLoaded()) return;
+      const root = new URL(import.meta.env.BASE_URL, window.location.href).href;
+      const src = {
+        type: 'raster-dem' as const,
+        tiles: [root + L.path],
+        tileSize: t.tile_size,
+        encoding: t.encoding,
+        minzoom: t.minzoom,
+        maxzoom: t.maxzoom,
+        bounds: t.bounds,
+        attribution: 'GEM-15 © Google (CC-BY 4.0)',
+      };
+      // MapLibre recommends separate sources for 3D terrain and for hillshade.
+      if (!m.getSource('gem15-dem')) m.addSource('gem15-dem', src);
+      if (!m.getSource('gem15-terrain')) m.addSource('gem15-terrain', src);
+
+      const firstData = m
+        .getStyle()
+        .layers.find((l) => !['base', 'bg'].includes(l.id) && !l.id.startsWith('gem15-'))?.id;
+      const off = t.datum_offset_m;
+
+      const wantElev = background === 'elevation' || background === 'both';
+      const wantHill = background === 'hillshade' || background === 'both';
+
+      if (wantElev && !m.getLayer('gem15-elev')) {
+        m.addLayer(
+          {
+            id: 'gem15-elev',
+            type: 'color-relief',
+            source: 'gem15-dem',
+            paint: {
+              'color-relief-color': [
+                'interpolate',
+                ['linear'],
+                ['elevation'],
+                ...ELEV_RAMP.flatMap(([h, c]) => [h - off, c]),
+              ] as never,
+              'color-relief-opacity': 0.75,
+            },
+          } as never,
+          firstData,
+        );
+      }
+      if (!wantElev && m.getLayer('gem15-elev')) m.removeLayer('gem15-elev');
+
+      if (wantHill && !m.getLayer('gem15-hill')) {
+        m.addLayer(
+          {
+            id: 'gem15-hill',
+            type: 'hillshade',
+            source: 'gem15-dem',
+            paint: {
+              'hillshade-exaggeration': 1,
+              'hillshade-shadow-color': '#1e293b',
+              'hillshade-highlight-color': '#ffffff',
+              'hillshade-accent-color': '#475569',
+            },
+          },
+          firstData,
+        );
+      }
+      if (!wantHill && m.getLayer('gem15-hill')) m.removeLayer('gem15-hill');
+
+      m.setTerrain(terrain3d ? { source: 'gem15-terrain', exaggeration } : null);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [ready, layers, background, terrain3d, exaggeration]);
+
+  /* tilt the camera when 3D is switched on or off (not on every exaggeration change) */
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !ready) return;
+    m.easeTo({ pitch: terrain3d ? 60 : 0, bearing: terrain3d ? -20 : 0, duration: 900 });
+  }, [terrain3d, ready]);
 
   /* ---------- class filter ---------- */
   useEffect(() => {

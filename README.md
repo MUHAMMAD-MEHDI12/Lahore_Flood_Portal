@@ -40,7 +40,16 @@ files themselves — not in the interface code.
   district-wide, 90.0 in built-up areas.
 - **Runoff analysis** — SCS curve-number runoff for 30/60/90 mm, for average and wet soil.
 - **Water bodies** — polygonised from the WorldCover water mask.
+- **GEM-15 terrain tiles** — the tilt-corrected 15 m DTM cut into 477 Terrarium raster-dem
+  tiles (z8–13, 19 MB) for the hillshade, elevation colour and 3D view. Tiles store
+  elevation − 200 m so the 3D edge does not fall to sea level; add 200 m to any value read
+  from them.
 - **August 2025 Ravi flood figures** — each with a named source and URL.
+
+### Pending
+
+- **3D buildings** — the layer is defined (`buildings_3d`, height field `height_m`) and waits
+  for the building-height data from the supervisor. See `DATA_TEMPLATES.md`.
 
 ### Demo in Phase 1
 
@@ -81,8 +90,9 @@ on the ground.
 
 | Page | What it shows |
 |---|---|
+| **Map** (first tab) | Depth over the GEM-15 15 m terrain; hillshade / elevation-colour background; **3D view** with adjustable exaggeration; 3D buildings slot; layer switcher, opacity, legend, search, area filter, feature details, measure tool, coordinates, basemaps, PNG export |
 | Dashboard | Summary cards, the depth map, alerts, river and rainfall panels |
-| Map Explorer | Layer switcher, opacity, legend, search, area filter, feature details, measure tool, coordinates, basemaps, PNG export |
+| **Scenario Lab** | Add your own rainfall scenarios (saved in the browser, export/import as JSON) and compare any two: runoff, infiltration, volume, differences and ratios, side-by-side depth maps where a HEC-RAS run exists |
 | River & Rainfall | Gauges, discharge, editable flood-category thresholds, rainfall |
 | Flood Extent | Event selector, before/after comparison, timeline, depth–area table |
 | Hazard, Vulnerability & Risk | Three separate layers, stated weights, input-readiness table |
