@@ -1,0 +1,26 @@
+{
+  "status": "verified",
+  "title": "Depth–area relationship, Scenario S1 (30 mm / 2 h, no losses)",
+  "source": "Own analysis of the HEC-RAS Depth (Max) raster, native 15 m cells (225 m² each)",
+  "data_date": "2026-11-21",
+  "units": "cumulative — area with depth GREATER THAN the threshold",
+  "reference_area_km2": 2674,
+  "reference_area_note": "HEC-RAS mesh area (266,903 cells x 10,021 m²). The project boundary is 2,527.7 km²; the 2D perimeter was redrawn by hand in RAS Mapper and is slightly larger.",
+  "method": "Count cells above each threshold on the native raster, multiply by 225 m². No interpolation and no modelling.",
+  "max_depth": { "m": 10.74, "ft": 35.24 },
+  "thresholds": [
+    { "ft": 0.1,  "m": 0.030, "cells": 2173696, "area_km2": 489.1, "pct_of_model_area": 18.29 },
+    { "ft": 0.25, "m": 0.076, "cells": 1805346, "area_km2": 406.2, "pct_of_model_area": 15.19 },
+    { "ft": 0.5,  "m": 0.152, "cells": 1299174, "area_km2": 292.3, "pct_of_model_area": 10.93 },
+    { "ft": 1.0,  "m": 0.305, "cells": 651267,  "area_km2": 146.5, "pct_of_model_area": 5.48 },
+    { "ft": 2.0,  "m": 0.610, "cells": 176178,  "area_km2": 39.6,  "pct_of_model_area": 1.48 },
+    { "ft": 3.0,  "m": 0.914, "cells": 68008,   "area_km2": 15.3,  "pct_of_model_area": 0.57 },
+    { "ft": 10.0, "m": 3.048, "cells": 2793,    "area_km2": 0.6,   "pct_of_model_area": 0.02 }
+  ],
+  "notes": [
+    "The > 10 ft class is almost entirely the burned Ravi channel, not surface flooding.",
+    "Thresholds are cumulative (nested), so the classes overlap by design.",
+    "Depth (Max) is a per-cell temporal maximum over the whole event. It must not be summed to obtain a water volume, because water that moved between cells would be counted more than once.",
+    "These areas are an UPPER BOUND: the run has no infiltration and no drainage."
+  ]
+}

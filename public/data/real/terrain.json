@@ -1,0 +1,45 @@
+{
+  "status": "verified",
+  "title": "Terrain: GEM-15 validation and correction",
+  "source": "Google GEM-15 v1 (CC-BY 4.0) — \"This dataset is produced by Google\"; compared against Copernicus GLO-30, ALOS AW3D30 and NASADEM",
+  "data_date": "2026-11-19",
+  "dataset": {
+    "name": "GEM-15",
+    "asset": "projects/climate-and-sustainability/assets/gem-15_v1",
+    "resolution_m": 15,
+    "vertical_datum": "EGM96 (EPSG:5773)",
+    "licence": "CC-BY 4.0",
+    "maturity": "EXPERIMENTAL / under review",
+    "added_to_catalog": "2026-10-13"
+  },
+  "validation": [
+    { "test": "Horizontal co-registration (phase cross-correlation on hillshades)", "result": "No detectable shift", "verdict": "pass" },
+    { "test": "Absolute elevation vs three independent DEMs", "result": "GEM-15 reads about 10 m too high", "verdict": "fail" },
+    { "test": "Long-wavelength tilt across the scene", "result": "-5 m west to +5 m east", "verdict": "fail" },
+    { "test": "Short-wavelength noise (roughness)", "result": "0.153 m vs Copernicus 0.340 m — GEM-15 is smoother, so the error is not noise", "verdict": "pass" }
+  ],
+  "correction": {
+    "formula": "corrected = GEM15 - lowpass(GEM15 - COP30)",
+    "sigma_px": 67,
+    "sigma_km": 1.0,
+    "kind": "DEM FUSION, NOT A MEASUREMENT",
+    "assumption": "Copernicus GLO-30 is correct at wavelengths longer than ~1 km. Not validated against ground control.",
+    "before_after": [
+      { "metric": "Regression slope vs reference", "before": 1.42, "after": 0.99, "target": 1.0 },
+      { "metric": "Median elevation (m)", "before": 222.0, "after": 212.0, "target": 212.0 },
+      { "metric": "Roughness (m)", "before": 0.150, "after": 0.150, "target": "unchanged — proves fine detail survived" }
+    ]
+  },
+  "conditioning": {
+    "sinks_filled": false,
+    "sinks_note": "Intentionally NOT filled. HEC-RAS 2D ponds water in depressions, which is physically correct; filling would erase the underpasses and low plots where Lahore actually floods.",
+    "channel_burn_m": 4.0,
+    "channel_note": "Interpolated across the water mask. NOT surveyed bathymetry.",
+    "bunds_burned": false
+  },
+  "coverage": {
+    "valid_terrain_km2": 2527.8,
+    "boundary_km2": 2527.7,
+    "coverage_pct": 100.0
+  }
+}

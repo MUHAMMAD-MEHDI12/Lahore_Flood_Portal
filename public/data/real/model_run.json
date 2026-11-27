@@ -1,0 +1,43 @@
+{
+  "status": "verified",
+  "title": "HEC-RAS 2D rain-on-grid run — Lahore (Scenario S1)",
+  "source": "Own model run, HEC-RAS 7.0.2, 21 November 2026",
+  "data_date": "2026-11-21",
+  "model": {
+    "software": "HEC-RAS 7.0.2",
+    "method": "2D rain-on-grid (pluvial)",
+    "solver": "Diffusion Wave",
+    "computation_interval_s": 30,
+    "mesh_cells": 266903,
+    "nominal_cell_size_m": 100,
+    "terrain": "GEM-15 DTM, tilt-corrected, 15 m",
+    "mesh_area_km2": 2674,
+    "project_boundary_area_km2": 2527.7,
+    "manning_n": 0.06,
+    "manning_note": "Uniform value. Spatially varied n from land cover is not yet applied.",
+    "infiltration": "none",
+    "drainage": "none",
+    "boundary_conditions": "One Normal Depth line (slope 0.0005) on the south-west perimeter",
+    "run_time_min": 5.47,
+    "volume_accounting_error_pct": 0.00001
+  },
+  "rainfall": {
+    "scenario": "S1",
+    "intensity_mm_per_hr": 15,
+    "duration_hr": 2,
+    "total_mm": 30
+  },
+  "depth": {
+    "max_m": 10.74,
+    "max_ft": 35.24,
+    "mean_wet_ft": 0.81,
+    "note": "Depth (Max) is the per-cell temporal maximum over the whole event, not a single snapshot. It cannot be summed to obtain a water volume."
+  },
+  "caveats": [
+    "Figures are an UPPER BOUND: no infiltration, no WASA drainage, uniform Manning's n.",
+    "The HEC-RAS mesh (2,674 km2) is slightly larger than the project boundary (2,527.7 km2) because the 2D perimeter was redrawn by hand inside RAS Mapper.",
+    "Only one outflow boundary line exists, so water may pond against other edges.",
+    "Flood bunds are not burned into the terrain, so riverine runs are not yet valid.",
+    "Not yet validated against observed flood extent (Sentinel-1)."
+  ]
+}

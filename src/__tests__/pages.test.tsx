@@ -1,0 +1,181 @@
+/**
+ * Smoke test: render every route with the real data files and assert that
+ * nothing throws, that the real figures reach the screen, and that every
+ * demo page carries its warning.
+ *
+ * maplibre-gl and ECharts are stubbed because jsdom has no WebGL or canvas;
+ * everything else — data loading, formatting, the whole component tree — is real.
+ */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { render, screen, waitFor, cleanup } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+
+vi.mock('maplibre-gl', () => {
+  class FakeMap {
+    on() {}
+    off() {}
+    once() {}
+    remove() {}
+    addControl() {}
+    addSource() {}
+    addLayer() {}
+    removeLayer() {}
+    removeSource() {}
+    getLayer() {
+      return undefined;
+    }
+    getSource() {
+      return undefined;
+    }
+    setStyle() {}
+    setFilter() {}
+    setPaintProperty() {}
+    fitBounds() {}
+    isStyleLoaded() {
+      return false;
+    }
+    queryRenderedFeatures() {
+      return [];
+    }
+    triggerRepaint() {}
+    getCanvas() {
+      return { style: {}, toDataURL: () => 'data:,' };
+    }
+  }
+  class FakeBounds {
+    extend() {}
+    isEmpty() {
+      return true;
+    }
+  }
+  return {
+    Map: FakeMap,
+    LngLatBounds: FakeBounds,
+    GeoJSONSource: class {},
+    NavigationControl: class {},
+    ScaleControl: class {},
+  };
+});
+
+vi.mock('echarts-for-react', () => ({
+  default: ({ option }: { option: unknown }) => {
+    // Touch the option so a malformed chart spec still surfaces as a render error.
+    JSON.stringify(option, (_k, v) => (typeof v === 'function' ? 'fn' : v));
+    return <div data-testid="chart" />;
+  },
+}));
+
+const PUBLIC = join(process.cwd(), 'public');
+
+beforeAll(() => {
+  // Serve public/data from disk, exactly as the deployed app fetches it.
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+    const url = String(input).replace(/^\.?\//, '');
+    try {
+      const body = readFileSync(join(PUBLIC, url), 'utf8');
+      return new Response(body, { status: 200, headers: { 'content-type': 'application/json' } });
+    } catch {
+      return new Response('not found', { status: 404 });
+    }
+  });
+  vi.stubGlobal('URL', Object.assign(globalThis.URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} }));
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+});
+
+afterEach(cleanup);
+
+const ROUTES: [string, string, string[]][] = [
+  // path, a string that must appear, extra strings that must appear
+  ['/', 'Dashboard', ['146.5', '35.24', 'upper bound']],
+  ['/map', 'Map Explorer', ['Basemap', 'Layers']],
+  ['/river-rainfall', 'River & Rainfall', ['DEMO DATA', '219,770']],
+  ['/flood-extent', 'Flood Extent', ['489.1', 'upper bound']],
+  ['/risk', 'Hazard, Vulnerability & Risk', ['DEMO DATA', 'Method']],
+  ['/impact', 'Impact', ['Data not available', 'DEMO DATA']],
+  ['/urban-flooding', 'Urban Flooding', ['552', 'Riverine', 'curve number']],
+  ['/emergency', 'Emergency Response', ['Do not use this page in an emergency', 'DEMO-000-0000']],
+  ['/historical', 'Historical Floods', ['219,770', '250,000']],
+  ['/preparedness', 'Preparedness', ['Before a flood', 'general advice']],
+  ['/reports', 'Reports & Data', ['Layer catalogue', 'Depth']],
+  ['/methodology', 'About & Methodology', ['GEM-15', 'Depth (Max) is not a snapshot']],
+];
+
+describe('every route renders with real data', () => {
+  for (const [path, must, extras] of ROUTES) {
+    it(`${path} renders and shows its key content`, async () => {
+      const App = (await import('../App')).default;
+      render(
+        <MemoryRouter initialEntries={[path]}>
+          <Routes>
+            <Route path="/*" element={<App />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+
+      await waitFor(
+        () => {
+          expect(screen.queryByText(/Loading /)).toBeNull();
+        },
+        { timeout: 8000 },
+      );
+
+      const text = document.body.textContent ?? '';
+      expect(text).toContain(must);
+      for (const e of extras) expect(text).toContain(e);
+      // No page may surface a load failure.
+      expect(text).not.toContain('Could not load this data');
+    });
+  }
+});
+
+describe('data integrity reaches the UI', () => {
+  it('every layer in the registry has a source and a known status', () => {
+    const cfg = JSON.parse(readFileSync(join(PUBLIC, 'data/layers.json'), 'utf8'));
+    const ok = ['verified', 'verified-model', 'generalised', 'demo'];
+    for (const l of cfg.layers) {
+      expect(l.source, `${l.id} source`).toBeTruthy();
+      expect(ok, `${l.id} status`).toContain(l.status);
+      expect(l.crs).toBe('EPSG:4326');
+    }
+  });
+
+  it('the depth-area table is internally consistent', () => {
+    const da = JSON.parse(readFileSync(join(PUBLIC, 'data/real/depth_area.json'), 'utf8'));
+    for (const t of da.thresholds) {
+      // area = cells x 225 m2, to within rounding
+      expect(Math.abs((t.cells * 225) / 1e6 - t.area_km2)).toBeLessThan(0.06);
+      // percentage matches the stated reference area
+      expect(Math.abs((100 * t.area_km2) / da.reference_area_km2 - t.pct_of_model_area)).toBeLessThan(0.02);
+    }
+    // cumulative thresholds must decrease as depth increases
+    const areas = da.thresholds.map((t: { area_km2: number }) => t.area_km2);
+    for (let i = 1; i < areas.length; i++) expect(areas[i]).toBeLessThan(areas[i - 1]);
+  });
+
+  it('the published runoff figures match the SCS formula', async () => {
+    const { scsRunoff, cnWet } = await import('../lib/format');
+    const ro = JSON.parse(readFileSync(join(PUBLIC, 'data/real/runoff.json'), 'utf8'));
+    const cnU = ro.curve_number.mean_urban;
+    for (const r of ro.runoff.urban) {
+      expect(Math.abs(scsRunoff(r.rain_mm, cnU) - r.runoff_mm)).toBeLessThan(0.1);
+    }
+    for (const r of ro.runoff.urban_wet_soil) {
+      expect(Math.abs(scsRunoff(r.rain_mm, cnWet(cnU)) - r.runoff_mm)).toBeLessThan(0.15);
+    }
+    for (const r of ro.runoff.soil_group_sensitivity_30mm) {
+      expect(Math.abs(scsRunoff(30, r.cn_builtup) - r.runoff_mm)).toBeLessThan(0.1);
+    }
+  });
+
+  it('no demo feature is missing its warning', () => {
+    const cfg = JSON.parse(readFileSync(join(PUBLIC, 'data/layers.json'), 'utf8'));
+    for (const l of cfg.layers.filter((x: { status: string }) => x.status === 'demo')) {
+      const fc = JSON.parse(readFileSync(join(PUBLIC, l.path), 'utf8'));
+      for (const f of fc.features) {
+        expect(f.properties.warning, `${l.id}`).toBe('DEMO DATA - NOT FOR REAL USE');
+      }
+    }
+  });
+});

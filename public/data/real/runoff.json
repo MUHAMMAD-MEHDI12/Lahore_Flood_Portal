@@ -1,0 +1,78 @@
+{
+  "status": "verified",
+  "title": "Soil, land cover, curve number and runoff",
+  "source": "ISRIC SoilGrids 250 m v2.0; ESA WorldCover 10 m (2021); NRCS TR-55 (1986) curve number lookup",
+  "data_date": "2026-11-27",
+  "soil": {
+    "source": "ISRIC SoilGrids 250 m v2.0, 0-5 cm",
+    "sand_pct": { "p10": 20.9, "p50": 31.1, "p90": 36.6 },
+    "clay_pct": { "p10": 17.8, "p50": 21.1, "p90": 27.2 },
+    "silt_pct_derived": 47.8,
+    "texture": "loam",
+    "hsg": "C",
+    "hsg_coverage_pct": 100.0,
+    "hsg_meaning": "Slow infiltration",
+    "note": "A single HSG for the whole district is a real limitation of 250 m soil data, not an error: the sand/clay fractions place Lahore squarely in class C under the published USDA criteria."
+  },
+  "land_cover": {
+    "source": "ESA WorldCover 10 m, 2021, resampled to 15 m",
+    "reference_area_km2": 2527.7,
+    "classes": [
+      { "code": 40, "name": "Cropland",   "pct": 57.0, "area_km2": 1441, "manning_n": 0.040, "cn_c": 85 },
+      { "code": 50, "name": "Built-up",   "pct": 21.8, "area_km2": 552,  "manning_n": 0.080, "cn_c": 90 },
+      { "code": 30, "name": "Grassland",  "pct": 8.0,  "area_km2": 202,  "manning_n": 0.035, "cn_c": 79 },
+      { "code": 10, "name": "Tree cover", "pct": 8.0,  "area_km2": 202,  "manning_n": 0.120, "cn_c": 73 },
+      { "code": 80, "name": "Water",      "pct": 0.8,  "area_km2": 20,   "manning_n": 0.030, "cn_c": 100 },
+      { "code": 20, "name": "Shrubland",  "pct": 0.8,  "area_km2": 20,   "manning_n": 0.050, "cn_c": 70 },
+      { "code": 60, "name": "Bare/sparse","pct": 3.6,  "area_km2": 91,   "manning_n": 0.025, "cn_c": 91 }
+    ],
+    "area_weighted_manning_n": 0.0538,
+    "note": "Built-up area (552 km2) is verified by cell count. Other class percentages are rounded. Lahore DISTRICT alone is 1,798 km2, so a built-up figure near 490 km2 refers to the district without the 3 km buffer."
+  },
+  "curve_number": {
+    "method": "NRCS TR-55 lookup, AMC II (average antecedent moisture)",
+    "mean_district": 84.9,
+    "mean_urban": 90.0,
+    "distribution": [
+      { "cn": 70,  "pct_area": 0.8 },
+      { "cn": 73,  "pct_area": 7.6 },
+      { "cn": 79,  "pct_area": 8.3 },
+      { "cn": 85,  "pct_area": 56.8 },
+      { "cn": 90,  "pct_area": 21.8 },
+      { "cn": 91,  "pct_area": 3.9 },
+      { "cn": 92,  "pct_area": 0.0 },
+      { "cn": 100, "pct_area": 0.8 }
+    ]
+  },
+  "runoff": {
+    "formula": "S = 25400/CN - 254 ; Ia = 0.2 S ; Q = (P-Ia)^2 / (P + 0.8 S)",
+    "note": "The SCS method depends on total rainfall P only — duration does not enter the formula. Duration affects depth and timing through HEC-RAS routing, not the runoff volume.",
+    "district": [
+      { "rain_mm": 30, "runoff_mm": 7.4,  "runoff_pct": 25 },
+      { "rain_mm": 60, "runoff_mm": 27.0, "runoff_pct": 45 },
+      { "rain_mm": 90, "runoff_mm": 52.6, "runoff_pct": 58 }
+    ],
+    "urban": [
+      { "rain_mm": 30, "runoff_mm": 11.3, "runoff_pct": 38, "volume_Mm3": 6.2 },
+      { "rain_mm": 60, "runoff_mm": 35.8, "runoff_pct": 60, "volume_Mm3": 19.8 },
+      { "rain_mm": 90, "runoff_mm": 63.2, "runoff_pct": 70, "volume_Mm3": 34.9 }
+    ],
+    "urban_wet_soil": [
+      { "rain_mm": 30, "runoff_mm": 19.1, "runoff_pct": 64, "volume_Mm3": 10.5 },
+      { "rain_mm": 60, "runoff_mm": 47.4, "runoff_pct": 79, "volume_Mm3": 26.2 },
+      { "rain_mm": 90, "runoff_mm": 76.8, "runoff_pct": 85, "volume_Mm3": 42.4 }
+    ],
+    "soil_group_sensitivity_30mm": [
+      { "hsg": "A", "cn_builtup": 77, "runoff_mm": 2.4,  "runoff_pct": 8 },
+      { "hsg": "B", "cn_builtup": 85, "runoff_mm": 6.7,  "runoff_pct": 22 },
+      { "hsg": "C", "cn_builtup": 90, "runoff_mm": 11.3, "runoff_pct": 38 },
+      { "hsg": "D", "cn_builtup": 92, "runoff_mm": 13.7, "runoff_pct": 46 }
+    ],
+    "caveats": [
+      "AMC II assumes average soil wetness. During the monsoon the soil is often already wet (AMC III), which raises the urban curve number to about 95.",
+      "WorldCover gives every built-up cell the same class, so dense older areas (Androon Shehr, Misri Shah, Shahdara) get CN 90 when about 94 would be correct.",
+      "Ia = 0.2 S is the classic ratio; later research suggests 0.05, which would give more runoff.",
+      "The curve number has NOT been calibrated against observed Lahore rainfall-runoff records."
+    ]
+  }
+}

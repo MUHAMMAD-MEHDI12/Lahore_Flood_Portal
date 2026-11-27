@@ -1,0 +1,113 @@
+{
+ "status": "verified-model",
+ "title": "Flood depth (maximum) \u2014 Scenario S1",
+ "scenario": "S1 \u2014 30 mm / 2 h, no infiltration, no drainage",
+ "source": "Own HEC-RAS 7.0.2 run, Depth (Max) export, 2026-11-21",
+ "data_date": "2026-11-21",
+ "units": "feet",
+ "crs": "EPSG:4326",
+ "bounds": {
+  "west": 73.922781,
+  "south": 31.146466,
+  "east": 74.721817,
+  "north": 31.774227
+ },
+ "coordinates": [
+  [
+   73.922781,
+   31.774227
+  ],
+  [
+   74.721817,
+   31.774227
+  ],
+  [
+   74.721817,
+   31.146466
+  ],
+  [
+   73.922781,
+   31.146466
+  ]
+ ],
+ "pixels": [
+  2400,
+  1885
+ ],
+ "classes": [
+  {
+   "label": "0.1 \u2013 0.25 ft",
+   "min_ft": 0.1,
+   "max_ft": 0.25,
+   "colour": "#deebf7"
+  },
+  {
+   "label": "0.25 \u2013 0.5 ft",
+   "min_ft": 0.25,
+   "max_ft": 0.5,
+   "colour": "#9ecae1"
+  },
+  {
+   "label": "0.5 \u2013 1 ft",
+   "min_ft": 0.5,
+   "max_ft": 1.0,
+   "colour": "#6baed6"
+  },
+  {
+   "label": "1 \u2013 2 ft",
+   "min_ft": 1.0,
+   "max_ft": 2.0,
+   "colour": "#3182bd"
+  },
+  {
+   "label": "2 \u2013 3 ft",
+   "min_ft": 2.0,
+   "max_ft": 3.0,
+   "colour": "#08519c"
+  },
+  {
+   "label": "> 3 ft",
+   "min_ft": 3.0,
+   "max_ft": null,
+   "colour": "#08306b"
+  }
+ ],
+ "depth_area_native_15m": [
+  {
+   "ft": 0.1,
+   "cells": 2173696,
+   "area_km2": 489.1
+  },
+  {
+   "ft": 0.25,
+   "cells": 1805346,
+   "area_km2": 406.2
+  },
+  {
+   "ft": 0.5,
+   "cells": 1299174,
+   "area_km2": 292.3
+  },
+  {
+   "ft": 1.0,
+   "cells": 651267,
+   "area_km2": 146.5
+  },
+  {
+   "ft": 2.0,
+   "cells": 176178,
+   "area_km2": 39.6
+  },
+  {
+   "ft": 3.0,
+   "cells": 68008,
+   "area_km2": 15.3
+  },
+  {
+   "ft": 10.0,
+   "cells": 2793,
+   "area_km2": 0.6
+  }
+ ],
+ "note": "Pixels are classified from the native 15 m result and reprojected with a maximum filter, so no deep cell is lost. Quote area figures from depth_area_native_15m, which are counted on the 15 m raster."
+}

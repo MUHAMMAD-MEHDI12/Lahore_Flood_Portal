@@ -1,0 +1,28 @@
+{
+ "status": "demo",
+ "warning": "DEMO DATA - NOT FOR REAL USE",
+ "title": "Helplines (DEMO placeholders)",
+ "note": "Deliberately NOT real numbers. Replace with verified numbers before any public use.",
+ "entries": [
+  {
+   "service": "DEMO rescue service",
+   "number": "DEMO-000-0000",
+   "verified": false
+  },
+  {
+   "service": "DEMO disaster management authority",
+   "number": "DEMO-000-0000",
+   "verified": false
+  },
+  {
+   "service": "DEMO water and sanitation agency",
+   "number": "DEMO-000-0000",
+   "verified": false
+  },
+  {
+   "service": "DEMO district control room",
+   "number": "DEMO-000-0000",
+   "verified": false
+  }
+ ]
+}

@@ -1,0 +1,111 @@
+@import 'maplibre-gl/dist/maplibre-gl.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  @apply bg-slate-50 text-slate-800 antialiased;
+}
+
+/* Skip link for keyboard users */
+.skip-link {
+  @apply sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100]
+         focus:rounded focus:bg-brand-700 focus:px-4 focus:py-2 focus:text-white;
+}
+
+/* MapLibre tweaks so the controls match the portal chrome */
+.maplibregl-ctrl-group {
+  @apply !rounded !border !border-slate-300 !shadow-sm;
+}
+.maplibregl-popup-content {
+  @apply !rounded-lg !border !border-slate-300 !p-0 !shadow-lg;
+  max-width: 320px;
+}
+.maplibregl-popup-close-button {
+  @apply !right-1 !top-1 !text-lg !text-slate-500 hover:!bg-transparent hover:!text-slate-800;
+}
+
+@layer components {
+  .card {
+    @apply rounded-lg border border-slate-200 bg-white p-4 shadow-sm;
+  }
+  .card-title {
+    @apply text-sm font-semibold uppercase tracking-wide text-slate-500;
+  }
+  .btn {
+    @apply inline-flex items-center gap-1.5 rounded border border-slate-300 bg-white px-3 py-1.5
+           text-sm font-medium text-slate-700 transition
+           hover:border-slate-400 hover:bg-slate-50
+           focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-1
+           disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply border-brand-700 bg-brand-700 text-white hover:border-brand-800 hover:bg-brand-800;
+  }
+  .th {
+    @apply border-b border-slate-200 px-3 py-2 text-left text-xs font-semibold uppercase
+           tracking-wide text-slate-500;
+  }
+  .td {
+    @apply border-b border-slate-100 px-3 py-2 text-sm;
+  }
+  .num {
+    @apply text-right tabular-nums;
+  }
+  .prose-page h2 {
+    @apply mt-8 mb-3 text-lg font-semibold text-slate-900;
+  }
+  .prose-page h3 {
+    @apply mt-6 mb-2 text-base font-semibold text-slate-900;
+  }
+  .prose-page p {
+    @apply mb-3 leading-relaxed text-slate-700;
+  }
+  .prose-page ul {
+    @apply mb-3 ml-5 list-disc space-y-1 text-slate-700;
+  }
+  .prose-page ol {
+    @apply mb-3 ml-5 list-decimal space-y-1 text-slate-700;
+  }
+  .prose-page a {
+    @apply text-brand-700 underline underline-offset-2 hover:text-brand-900;
+  }
+}
+
+/* ---------- print / save-as-PDF ---------- */
+@media print {
+  header.sticky,
+  nav#sidenav,
+  .skip-link,
+  .maplibregl-ctrl-group,
+  button {
+    display: none !important;
+  }
+  body {
+    background: #fff;
+  }
+  .card {
+    break-inside: avoid;
+    box-shadow: none;
+    border-color: #cbd5e1;
+  }
+  main {
+    display: block !important;
+  }
+  a[href^='http']::after {
+    content: ' (' attr(href) ')';
+    font-size: 10px;
+    color: #64748b;
+  }
+}

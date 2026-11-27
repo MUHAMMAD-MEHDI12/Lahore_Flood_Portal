@@ -1,0 +1,65 @@
+{
+ "status": "demo",
+ "warning": "DEMO DATA - NOT FOR REAL USE",
+ "title": "Exposure and impact (DEMO)",
+ "source": "Synthetic placeholder. Replace with WorldPop, OSM/Microsoft buildings, Punjab school and health facility registers.",
+ "note": "Figures are invented to prove the interface. Do not quote them.",
+ "categories": [
+  {
+   "key": "population",
+   "label": "Exposed population",
+   "unit": "people",
+   "value": null
+  },
+  {
+   "key": "buildings",
+   "label": "Buildings in flood extent",
+   "unit": "count",
+   "value": null
+  },
+  {
+   "key": "roads",
+   "label": "Roads affected",
+   "unit": "km",
+   "value": null
+  },
+  {
+   "key": "cropland",
+   "label": "Cropland affected",
+   "unit": "km2",
+   "value": null
+  },
+  {
+   "key": "schools",
+   "label": "Schools affected",
+   "unit": "count",
+   "value": null
+  },
+  {
+   "key": "health",
+   "label": "Health facilities affected",
+   "unit": "count",
+   "value": null
+  }
+ ],
+ "by_depth_class": [
+  {
+   "depth_class": "> 0.5 ft",
+   "population": null,
+   "buildings": null,
+   "roads_km": null
+  },
+  {
+   "depth_class": "> 1 ft",
+   "population": null,
+   "buildings": null,
+   "roads_km": null
+  },
+  {
+   "depth_class": "> 2 ft",
+   "population": null,
+   "buildings": null,
+   "roads_km": null
+  }
+ ]
+}

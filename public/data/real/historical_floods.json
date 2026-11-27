@@ -1,0 +1,53 @@
+{
+  "status": "verified",
+  "title": "Historical flood events — River Ravi at Lahore",
+  "source": "Press reporting of the August 2025 flood (Dawn, The Express Tribune). Each figure below carries its own citation.",
+  "data_date": "2025-08-29",
+  "note": "Only figures with a named, citable source are listed. Nothing here is modelled or estimated.",
+  "events": [
+    {
+      "id": "ravi-2025-08",
+      "name": "River Ravi flood, August 2025",
+      "date": "2025-08-28/2025-08-29",
+      "type": "riverine",
+      "peak_discharge_cusecs": 219770,
+      "gauge": "Shahdara",
+      "figures": [
+        { "label": "Peak flow at Shahdara", "value": "219,770 cusecs (reported ~220,000)", "source": "The Express Tribune, 29 Aug 2025", "url": "https://tribune.com.pk/story/2563866/lahore-holds-off-ravi-surge" },
+        { "label": "Peak flow at Ravi Siphon", "value": "220,627 cusecs", "source": "The Express Tribune, 29 Aug 2025", "url": "https://tribune.com.pk/story/2563866/lahore-holds-off-ravi-surge" },
+        { "label": "Flow at Jassar (upstream)", "value": "99,470 cusecs", "source": "The Express Tribune, 29 Aug 2025", "url": "https://tribune.com.pk/story/2563866/lahore-holds-off-ravi-surge" },
+        { "label": "Flow at Balloki (downstream)", "value": "117,490 cusecs", "source": "The Express Tribune, 29 Aug 2025", "url": "https://tribune.com.pk/story/2563866/lahore-holds-off-ravi-surge" },
+        { "label": "Design capacity of the Ravi", "value": "250,000 cusecs", "source": "Dawn, 29 Aug 2025 (quoting the Lahore Deputy Commissioner)", "url": "https://www.dawn.com/news/1938079" },
+        { "label": "Ranking", "value": "Highest flow at Shahdara since 1988", "source": "Dawn / The Express Tribune, 29 Aug 2025", "url": "https://www.dawn.com/news/1938079" },
+        { "label": "People rescued (flood zones)", "value": "about 28,000", "source": "Dawn, Aug 2025", "url": "https://www.dawn.com/news/1938079" }
+      ],
+      "affected_localities": [
+        "Shafiqabad", "Farrakhabad", "Tallat Park (near Shahdara bridge)",
+        "Theme Park area near Chuhng (Multan Road)", "Park View"
+      ],
+      "localities_source": { "label": "Dawn, 29 Aug 2025", "url": "https://www.dawn.com/news/1938079" },
+      "cause": "Heavy rainfall in the upper catchment plus releases from Thein Dam",
+      "extent_mapped_here": false,
+      "extent_note": "No flood-extent polygon is published in this portal for 2025. Mapping it requires Sentinel-1 SAR processing, which is the next step of this project."
+    },
+    {
+      "id": "ravi-1988",
+      "name": "River Ravi flood, 1988",
+      "date": "1988",
+      "type": "riverine",
+      "peak_discharge_cusecs": 345000,
+      "gauge": "Shahdara",
+      "figures": [
+        { "label": "Peak flow", "value": "345,000 cusecs", "source": "Reported in coverage of the 2025 flood as the previous record", "url": "https://tribune.com.pk/story/2563893/ravi-river-at-shahdara-swells-to-highest-level-since-1988" }
+      ],
+      "affected_localities": [],
+      "cause": "Not documented in the sources consulted here",
+      "extent_mapped_here": false,
+      "extent_note": "Figure is secondary (quoted in 2025 reporting). Confirm against Punjab Irrigation Department or Flood Forecasting Division records before using it in a report."
+    }
+  ],
+  "missing": [
+    "2010, 2014 and 2022 Ravi events — not yet sourced.",
+    "Urban (pluvial) waterlogging events are not covered: no verified record obtained."
+  ]
+}
