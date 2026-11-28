@@ -51,6 +51,16 @@ jobs:
             ls -la
           fi
 
+      # Road network for the illustrative traffic layer, built from the OSM roads on data-raw
+      - name: Build the traffic road network
+        run: |
+          git fetch -q --depth 1 origin data-raw
+          mkdir -p /tmp/raw
+          git --work-tree=/tmp/raw checkout FETCH_HEAD -- osm_roads.geojsonseq
+          git reset -q
+          pip install -q shapely
+          python3 scripts/preprocessing/build_traffic.py /tmp/raw
+
       # Data first: a layer with a missing file, a wrong CRS or a demo feature
       # without its warning must never reach the published site.
       - name: Validate data

@@ -26,7 +26,7 @@ function ensurePmtiles() {
 }
 
 // outside-mask sits above everything flat (basemap, labels, water) so nothing outside Lahore District shows
-const ORDER = ['bg', 'base', 'sat', 'hill', 'greens', 'parks', 'roads-case', 'roads-line', 'buildings-flat', 'natwater-fill', 'natwater-line', 'water', 'place-labels', 'outside-mask', 'roads-q', 'trees', 'tree-trunks', 'buildings', 'roofs', 'agents', 'mly-seq', 'mly-img', 'user-fill', 'user-line', 'user-vertex', 'user-pond', 'user-pond-label', 'district-glow', 'district-halo', 'district-line'];
+const ORDER = ['bg', 'base', 'sat', 'hill', 'greens', 'parks', 'roads-case', 'roads-line', 'buildings-flat', 'natwater-fill', 'natwater-line', 'water', 'place-labels', 'outside-mask', 'roads-q', 'traffic', 'trees', 'tree-trunks', 'buildings', 'roofs', 'agents', 'mly-seq', 'mly-img', 'user-fill', 'user-line', 'user-vertex', 'user-pond', 'user-pond-label', 'district-glow', 'district-halo', 'district-line'];
 function restack(m: MlMap) {
   for (const id of ORDER) if (m.getLayer(id)) m.moveLayer(id);
 }

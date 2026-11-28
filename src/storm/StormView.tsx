@@ -9,6 +9,7 @@ import { buildAgents, type AgentSummary } from './agents';
 import { mapillaryToken } from '../config/mapillaryToken';
 import InputsTab from './InputsTab';
 import Raindrops, { type FlowSample } from './Raindrops';
+import Traffic from './Traffic';
 import { loadElevation } from '../sim/grid';
 import RainTestPanel from '../components/RainTestPanel';
 import { AreaRain } from '../components/WaterOverlays';
@@ -43,7 +44,7 @@ interface AreasFile {
   crossings: { rule: string; source: string; items: Crossing[] };
 }
 
-type Chip = 'flow' | 'hazard' | 'natural' | 'people' | 'satellite' | 'ground' | 'realistic' | 'lightning' | 'photos' | 'zones' | 'depth' | 'drops';
+type Chip = 'flow' | 'hazard' | 'natural' | 'people' | 'satellite' | 'ground' | 'realistic' | 'lightning' | 'photos' | 'zones' | 'depth' | 'drops' | 'traffic';
 
 interface StoryStep { caption: string; camera: Camera; mode?: PaintMode; realistic?: boolean; people?: boolean; tab?: Tab; sub?: 'areas' | 'crossings' | 'lead'; holdMs?: number; playFrom?: number; atMin?: number; label?: MapLabel }
 type Tab = 'example' | 'mine' | 'draw' | 'alerts' | 'data';
@@ -68,7 +69,7 @@ export default function StormView() {
   const [cmp, setCmp] = useState<CompareState>({ a: 'S1', b: 'S2', showMap: false });
   const [diffCanvas, setDiffCanvas] = useState<HTMLCanvasElement | null>(null);
   // default look: plain light map, 3D terrain and buildings, tilted (the 'Realistic' view)
-  const [chips, setChips] = useState<Record<Chip, boolean>>({ flow: true, hazard: false, natural: true, people: false, satellite: false, ground: true, realistic: true, lightning: true, photos: false, zones: false, depth: true, drops: false });
+  const [chips, setChips] = useState<Record<Chip, boolean>>({ flow: true, hazard: false, natural: true, people: false, satellite: false, ground: true, realistic: true, lightning: true, photos: false, zones: false, depth: true, drops: false, traffic: false });
   const [basemap, setBasemap] = useState<'styled' | 'street' | 'satellite'>('styled');
   // slow device: fewer details and effects (decided at start, and again if the map runs slowly)
   const [lowPower, setLowPower] = useState(() => {
@@ -586,6 +587,7 @@ export default function StormView() {
             {chips.drops && floodType === 'flash' && !testLive && (
               <Raindrops map={mapObj} sample={sampleFlow} rateMmH={rainNow} simSecPerSec={playing ? speed * 60 : 60} density={dropCount} />
             )}
+            <Traffic map={mapObj} on={chips.traffic} running={playing} lowPower={lowPower} />
           </div>
           <div ref={bottomRef as never} className="rounded-lg bg-white px-2 py-1.5 shadow">
             <div className="flex flex-wrap items-center gap-1 text-[11px]">
@@ -633,6 +635,7 @@ export default function StormView() {
               <ChipBtn on={chips.ground} onClick={() => toggle('ground')}>Ground</ChipBtn>
               <ChipBtn on={chips.realistic} onClick={toggleRealistic} title="3D ground and buildings. Click again to go back to your previous view.">Realistic</ChipBtn>
               <ChipBtn on={chips.lightning} onClick={() => toggle('lightning')}>Lightning</ChipBtn>
+              <ChipBtn on={chips.traffic} onClick={() => toggle('traffic')} title="Illustrative cartoon traffic on the drivable roads (zoom in to see it). Moves with Play and stops with Pause. Not real or live.">Traffic</ChipBtn>
               <span className="ml-auto" />
               <button onClick={() => { setStep(-1); fitDistrict(chips.realistic ? 50 : 0); }} className="rounded-full border border-slate-400 bg-white px-3 py-1 text-[11px] font-medium text-slate-800" title="Back to the whole of Lahore District">⌂ Full Lahore</button>
               <button onClick={startFlight} disabled={!stats} className="rounded-full bg-sky-700 px-3 py-1 text-[11px] font-medium text-white disabled:opacity-40">✈ Bird's-eye flight</button>

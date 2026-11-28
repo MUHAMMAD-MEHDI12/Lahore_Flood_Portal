@@ -13,3 +13,6 @@ coverage
 # city-wide storm results live on storm-<id> branches; inputs are rebuilt in CI
 public/data/storms/*/
 scripts/citysim/cache/
+
+# traffic road network: built in CI from data-raw (scripts/preprocessing/build_traffic.py)
+public/data/traffic/
