@@ -115,7 +115,12 @@ export default function FloodExtent() {
           <section className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard label="Rainfall" value={`${run.data.rainfall.total_mm} mm`} sub={`over ${run.data.rainfall.duration_hr} h`} status="verified-model" />
             <StatCard label={`Area deeper than ${at.ft} ft`} value={km2(at.area_km2)} sub={`${nf(at.pct_of_model_area, 2)}% of the model area`} status="verified-model" />
-            <StatCard label="Maximum depth" value={`${nf(da.data.max_depth.ft, 2)} ft`} sub={`${nf(da.data.max_depth.m, 2)} m`} status="verified-model" />
+            <StatCard
+              label="Maximum depth (model)"
+              value={`${nf(da.data.per_cell?.max_depth.ft ?? da.data.max_depth.ft, 2)} ft`}
+              sub={`${nf(da.data.per_cell?.max_depth.m ?? da.data.max_depth.m, 2)} m — RAS Mapper export reads ${nf(da.data.max_depth.ft, 1)} ft (artifact, see below)`}
+              status="verified-model"
+            />
             <StatCard label="Model area" value={km2(da.data.reference_area_km2, 0)} sub="HEC-RAS mesh" status="verified-model" />
           </section>
 
@@ -203,8 +208,7 @@ export default function FloodExtent() {
                   {[
                     ['00:00', 'Rain starts — 15 mm/h'],
                     ['01:00', '15 mm fallen'],
-                    ['02:00', 'Rain stops — 30 mm total'],
-                    ['03:00', 'Routing continues to the outflow'],
+                    ['02:00', 'Rain stops — 30 mm total. The model run ends here.'],
                   ].map(([t, what]) => (
                     <li key={t} className="flex gap-3">
                       <span className="w-12 shrink-0 font-mono text-xs text-slate-500">{t}</span>
@@ -213,9 +217,10 @@ export default function FloodExtent() {
                   ))}
                 </ol>
                 <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
-                  The map shows Depth (Max) — the deepest value each cell reached at any time — so it
-                  is not a snapshot of any single hour. Per-hour snapshots would need the time-series
-                  output re-exported from RAS Mapper.
+                  HEC-RAS wrote results every 10 minutes from 00:00 to 02:00; what the water did after
+                  the rain stopped was not simulated. Watch the 13 steps play on the{' '}
+                  <a href="#/" className="text-brand-700 underline underline-offset-2">Map</a> with
+                  “Start animation”.
                 </p>
               </Card>
             </div>
@@ -277,6 +282,39 @@ export default function FloodExtent() {
             </ul>
             <SourceNote source={da.data.method} date={da.data.data_date} status="verified-model" />
           </Card>
+
+          {da.data.per_cell && (
+            <Card title="Two ways to read the same model result" status="verified-model" className="mt-5">
+              <p className="mb-3 rounded border border-amber-300 bg-amber-50 p-2.5 text-sm leading-relaxed text-amber-900">
+                The table above counts the Depth (Max) raster exported from RAS Mapper. RAS Mapper drew
+                it with a <strong>sloping</strong> water surface interpolated between cells, which reads
+                deeper than the levels the model actually computed — at its deepest pixels it places the
+                water up to 12 m above the cell's computed level, so its 10.74 m maximum is an artifact.
+                The second column uses the water surface HEC-RAS computed for each cell (flat within the
+                cell, as the 2D solver assumes) and is the more defensible figure.
+              </p>
+              <Table
+                columns={['Depth greater than', 'RAS Mapper export (sloping)', 'Computed cell water surface', 'Difference']}
+                numeric={[1, 2, 3]}
+                rows={da.data.thresholds.map((r) => {
+                  const pc = da.data!.per_cell!.thresholds.find((x) => x.ft === r.ft);
+                  return [
+                    `${r.ft} ft`,
+                    km2(r.area_km2),
+                    pc ? km2(pc.area_km2) : null,
+                    pc ? `${nf(pc.area_km2 - r.area_km2, 1)} km²` : null,
+                  ];
+                })}
+              />
+              <p className="mt-3 text-xs leading-relaxed text-slate-600">
+                Maximum depth: {nf(da.data.max_depth.m, 2)} m (RAS Mapper) against{' '}
+                {nf(da.data.per_cell.max_depth.m, 2)} m (computed). To reproduce the second column in
+                HEC-RAS, set the water-surface rendering in RAS Mapper to <em>Horizontal</em> and export
+                Depth (Max) again.
+              </p>
+              <SourceNote source={da.data.per_cell.source} status="verified-model" extra={da.data.per_cell.method} />
+            </Card>
+          )}
         </>
       )}
     </>

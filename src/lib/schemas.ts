@@ -24,7 +24,15 @@ export interface ModelRun {
     volume_accounting_error_pct: number;
   };
   rainfall: { scenario: string; intensity_mm_per_hr: number; duration_hr: number; total_mm: number };
-  depth: { max_m: number; max_ft: number; mean_wet_ft: number; note: string };
+  depth: {
+    max_m: number;
+    max_ft: number;
+    mean_wet_ft: number;
+    note: string;
+    max_m_note?: string;
+    model_cell_max_m?: number;
+    model_cell_max_ft?: number;
+  };
   caveats: string[];
 }
 
@@ -40,6 +48,14 @@ export interface DepthArea {
   max_depth: { m: number; ft: number };
   thresholds: { ft: number; m: number; cells: number; area_km2: number; pct_of_model_area: number }[];
   notes: string[];
+  max_depth_note?: string;
+  per_cell?: {
+    title: string;
+    source: string;
+    method: string;
+    max_depth: { m: number; ft: number };
+    thresholds: { ft: number; m: number; cells: number; area_km2: number; pct_of_model_area: number }[];
+  };
 }
 
 export interface Terrain {

@@ -56,6 +56,12 @@ vi.mock('maplibre-gl', () => {
     GeoJSONSource: class {},
     NavigationControl: class {},
     ScaleControl: class {},
+    Popup: class {
+      setLngLat() { return this; }
+      setHTML() { return this; }
+      addTo() { return this; }
+      remove() {}
+    },
     setWorkerUrl: () => {},
   };
 });
@@ -89,11 +95,11 @@ afterEach(cleanup);
 
 const ROUTES: [string, string, string[]][] = [
   // path, a string that must appear, extra strings that must appear
-  ['/', 'Terrain & 3D', ['Basemap', 'Layers', 'GEM-15 background', '3D buildings', 'Data not supplied yet']],
-  ['/dashboard', 'Dashboard', ['146.5', '35.24', 'upper bound']],
+  ['/', 'Terrain & 3D', ['Start animation', 'Basemap', 'Layers', 'GEM-15 background', '3D buildings', 'Data not supplied yet']],
+  ['/dashboard', 'Dashboard', ['146.5', '14.35', 'interpolation artifact', 'upper bound']],
   ['/scenarios', 'Scenario Lab', ['S1 — 30 mm in 2 h', 'S3 — 90 mm in 6 h', '11.3 mm', '63.2 mm', 'Compare two scenarios']],
   ['/river-rainfall', 'River & Rainfall', ['DEMO DATA', '219,770']],
-  ['/flood-extent', 'Flood Extent', ['489.1', 'upper bound']],
+  ['/flood-extent', 'Flood Extent', ['489.1', '450.5', 'Two ways to read the same model result', 'The model run ends here']],
   ['/risk', 'Hazard, Vulnerability & Risk', ['DEMO DATA', 'Method']],
   ['/impact', 'Impact', ['Data not available', 'DEMO DATA']],
   ['/urban-flooding', 'Urban Flooding', ['552', 'Riverine', 'curve number']],
@@ -189,6 +195,31 @@ describe('data integrity reaches the UI', () => {
     for (const r of ro.runoff.district_wet_soil) {
       expect(Math.abs(scsRunoffWeighted(r.rain_mm, dist, true) - r.runoff_mm), `${r.rain_mm} mm wet`).toBeLessThan(0.06);
     }
+  });
+
+  it('the per-cell depth table is internally consistent and shallower than the RAS export', () => {
+    const da = JSON.parse(readFileSync(join(PUBLIC, 'data/real/depth_area.json'), 'utf8'));
+    const pc = da.per_cell.thresholds;
+    for (const t of pc) expect(Math.abs((t.cells * 225) / 1e6 - t.area_km2)).toBeLessThan(0.06);
+    for (let i = 1; i < pc.length; i++) expect(pc[i].area_km2).toBeLessThanOrEqual(pc[i - 1].area_km2);
+    expect(da.per_cell.max_depth.m).toBeLessThan(da.max_depth.m);
+  });
+
+  it('the animation metadata is complete and physically sensible', () => {
+    const m = JSON.parse(readFileSync(join(PUBLIC, 'data/animation/s1/meta.json'), 'utf8'));
+    expect(m.frames).toHaveLength(13);
+    expect(m.frames[0].minute).toBe(0);
+    expect(m.frames[12].minute).toBe(120);
+    // rain accumulates to the scenario total, and flooded area never shrinks while it rains
+    expect(m.frames[12].rain_cumulative_mm).toBeCloseTo(30, 0);
+    for (let i = 1; i < 13; i++) {
+      expect(m.frames[i].rain_cumulative_mm).toBeGreaterThan(m.frames[i - 1].rain_cumulative_mm);
+      expect(m.frames[i].wet_area_km2['gt_0.1ft']).toBeGreaterThanOrEqual(m.frames[i - 1].wet_area_km2['gt_0.1ft']);
+    }
+    // the last step agrees with the per-cell maximum table to within a few percent
+    const da = JSON.parse(readFileSync(join(PUBLIC, 'data/real/depth_area.json'), 'utf8'));
+    const pcMax = da.per_cell.thresholds.find((t: { ft: number }) => t.ft === 0.1).area_km2;
+    expect(Math.abs(m.frames[12].wet_area_km2['gt_0.1ft'] - pcMax) / pcMax).toBeLessThan(0.03);
   });
 
   it('terrain tiles decode to plausible Lahore elevations', async () => {

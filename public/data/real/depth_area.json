@@ -7,20 +7,126 @@
   "reference_area_km2": 2674,
   "reference_area_note": "HEC-RAS mesh area (266,903 cells x 10,021 m²). The project boundary is 2,527.7 km²; the 2D perimeter was redrawn by hand in RAS Mapper and is slightly larger.",
   "method": "Count cells above each threshold on the native raster, multiply by 225 m². No interpolation and no modelling.",
-  "max_depth": { "m": 10.74, "ft": 35.24 },
+  "max_depth": {
+    "m": 10.74,
+    "ft": 35.24
+  },
   "thresholds": [
-    { "ft": 0.1,  "m": 0.030, "cells": 2173696, "area_km2": 489.1, "pct_of_model_area": 18.29 },
-    { "ft": 0.25, "m": 0.076, "cells": 1805346, "area_km2": 406.2, "pct_of_model_area": 15.19 },
-    { "ft": 0.5,  "m": 0.152, "cells": 1299174, "area_km2": 292.3, "pct_of_model_area": 10.93 },
-    { "ft": 1.0,  "m": 0.305, "cells": 651267,  "area_km2": 146.5, "pct_of_model_area": 5.48 },
-    { "ft": 2.0,  "m": 0.610, "cells": 176178,  "area_km2": 39.6,  "pct_of_model_area": 1.48 },
-    { "ft": 3.0,  "m": 0.914, "cells": 68008,   "area_km2": 15.3,  "pct_of_model_area": 0.57 },
-    { "ft": 10.0, "m": 3.048, "cells": 2793,    "area_km2": 0.6,   "pct_of_model_area": 0.02 }
+    {
+      "ft": 0.1,
+      "m": 0.03,
+      "cells": 2173696,
+      "area_km2": 489.1,
+      "pct_of_model_area": 18.29
+    },
+    {
+      "ft": 0.25,
+      "m": 0.076,
+      "cells": 1805346,
+      "area_km2": 406.2,
+      "pct_of_model_area": 15.19
+    },
+    {
+      "ft": 0.5,
+      "m": 0.152,
+      "cells": 1299174,
+      "area_km2": 292.3,
+      "pct_of_model_area": 10.93
+    },
+    {
+      "ft": 1.0,
+      "m": 0.305,
+      "cells": 651267,
+      "area_km2": 146.5,
+      "pct_of_model_area": 5.48
+    },
+    {
+      "ft": 2.0,
+      "m": 0.61,
+      "cells": 176178,
+      "area_km2": 39.6,
+      "pct_of_model_area": 1.48
+    },
+    {
+      "ft": 3.0,
+      "m": 0.914,
+      "cells": 68008,
+      "area_km2": 15.3,
+      "pct_of_model_area": 0.57
+    },
+    {
+      "ft": 10.0,
+      "m": 3.048,
+      "cells": 2793,
+      "area_km2": 0.6,
+      "pct_of_model_area": 0.02
+    }
   ],
   "notes": [
-    "The > 10 ft class is almost entirely the burned Ravi channel, not surface flooding.",
+    "The 'thresholds' table counts RAS Mapper's exported Depth (Max) raster. RAS Mapper drew it with a sloping water surface interpolated between cells, which reads deeper than the levels the model actually computed — at its deepest pixels it puts water up to 12 m above the cell's computed water surface. Its 10.74 m maximum is such an artifact. The 'per_cell' table below uses the computed cell water surfaces and is the more defensible figure; re-exporting from RAS Mapper with the 'Horizontal' water-surface option should reproduce it.",
     "Thresholds are cumulative (nested), so the classes overlap by design.",
     "Depth (Max) is a per-cell temporal maximum over the whole event. It must not be summed to obtain a water volume, because water that moved between cells would be counted more than once.",
     "These areas are an UPPER BOUND: the run has no infiltration and no drainage."
-  ]
+  ],
+  "per_cell": {
+    "title": "Same counts, using the water surface HEC-RAS computed for each cell (horizontal within the cell)",
+    "source": "Maximum Water Surface per cell from lahore_pluvial_prj.p01.hdf, minus the 15 m GEM-15 ground under each pixel",
+    "method": "Each 15 m pixel takes the maximum water surface of its nearest cell centre; depth = water surface − ground. Pixels outside the 2D perimeter are excluded.",
+    "max_depth": {
+      "m": 4.37,
+      "ft": 14.35
+    },
+    "thresholds": [
+      {
+        "ft": 0.1,
+        "m": 0.03,
+        "cells": 2002389,
+        "area_km2": 450.5,
+        "pct_of_model_area": 16.85
+      },
+      {
+        "ft": 0.25,
+        "m": 0.076,
+        "cells": 1587648,
+        "area_km2": 357.2,
+        "pct_of_model_area": 13.36
+      },
+      {
+        "ft": 0.5,
+        "m": 0.152,
+        "cells": 1024845,
+        "area_km2": 230.6,
+        "pct_of_model_area": 8.62
+      },
+      {
+        "ft": 1,
+        "m": 0.305,
+        "cells": 392415,
+        "area_km2": 88.3,
+        "pct_of_model_area": 3.3
+      },
+      {
+        "ft": 2,
+        "m": 0.61,
+        "cells": 61635,
+        "area_km2": 13.9,
+        "pct_of_model_area": 0.52
+      },
+      {
+        "ft": 3,
+        "m": 0.914,
+        "cells": 14833,
+        "area_km2": 3.3,
+        "pct_of_model_area": 0.12
+      },
+      {
+        "ft": 10,
+        "m": 3.048,
+        "cells": 365,
+        "area_km2": 0.1,
+        "pct_of_model_area": 0.0
+      }
+    ]
+  },
+  "max_depth_note": "10.74 m is RAS Mapper's sloping-surface value and is an interpolation artifact; the model's computed cell maximum is 4.37 m (14.35 ft)."
 }

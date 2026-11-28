@@ -19,7 +19,9 @@
     "drainage": "none",
     "boundary_conditions": "One Normal Depth line (slope 0.0005) on the south-west perimeter",
     "run_time_min": 5.47,
-    "volume_accounting_error_pct": 0.00001
+    "volume_accounting_error_pct": 1e-05,
+    "simulation_window": "00:00 to 02:00 — the run ends when the rain stops",
+    "output_interval_min": 10
   },
   "rainfall": {
     "scenario": "S1",
@@ -31,10 +33,14 @@
     "max_m": 10.74,
     "max_ft": 35.24,
     "mean_wet_ft": 0.81,
-    "note": "Depth (Max) is the per-cell temporal maximum over the whole event, not a single snapshot. It cannot be summed to obtain a water volume."
+    "note": "Depth (Max) is the per-cell temporal maximum over the whole event, not a single snapshot. It cannot be summed to obtain a water volume.",
+    "max_m_note": "RAS Mapper Depth (Max) export, sloping water surface — includes interpolation artifacts",
+    "model_cell_max_m": 4.37,
+    "model_cell_max_ft": 14.35
   },
   "caveats": [
     "Figures are an UPPER BOUND: no infiltration, no WASA drainage, uniform Manning's n.",
+    "The run ends at 02:00, the moment the rain stops, so drainage of water after the storm was not simulated.",
     "The HEC-RAS mesh (2,674 km2) is slightly larger than the project boundary (2,527.7 km2) because the 2D perimeter was redrawn by hand inside RAS Mapper.",
     "Only one outflow boundary line exists, so water may pond against other edges.",
     "Flood bunds are not burned into the terrain, so riverine runs are not yet valid.",

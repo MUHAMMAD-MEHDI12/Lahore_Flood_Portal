@@ -16,8 +16,8 @@
       "path": "data/boundary/lahore_district.geojson",
       "type": "geojson-polygon",
       "style": {
-        "line": "#1e3a8a",
-        "lineWidth": 2.5,
+        "line": "#dc2626",
+        "lineWidth": 3,
         "fill": null
       },
       "units": null,
@@ -26,7 +26,10 @@
       "status": "verified",
       "area_km2": 1798.2,
       "crs": "EPSG:4326",
-      "defaultOn": true
+      "defaultOn": true,
+      "wallPath": "data/boundary/lahore_wall.geojson",
+      "maskPath": "data/boundary/lahore_mask.geojson",
+      "note": "Drawn in red with a glow, a 300 m wall in 3D view, and the area outside dimmed."
     },
     {
       "id": "model_area",
@@ -380,6 +383,11 @@
       "id": "helplines",
       "path": "data/demo/helplines.json",
       "status": "demo"
+    },
+    {
+      "id": "animation_s1",
+      "path": "data/animation/s1/meta.json",
+      "status": "verified-model"
     }
   ]
 }

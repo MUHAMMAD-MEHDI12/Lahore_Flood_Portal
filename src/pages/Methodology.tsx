@@ -201,6 +201,29 @@ export default function Methodology() {
         </p>
       </Card>
 
+      <Card title="Two readings of the same depth result" className="mb-5">
+        <p>
+          RAS Mapper can draw the water surface <em>horizontal</em> in each cell — the level the 2D
+          solver actually computes — or <em>sloping</em>, interpolated between neighbouring cells for a
+          smoother picture. The Depth (Max) raster used for the main tables was exported with the
+          sloping option. Checking it against the computed cell levels in the plan HDF showed that it
+          reads deeper: median +0.12 m, and at its deepest pixels up to 12 m above the cell's own
+          computed water surface. Its 10.74 m maximum is therefore an interpolation artifact; the
+          computed cell maximum is 4.37 m. Both tables are shown on the Flood Extent page.
+        </p>
+      </Card>
+
+      <Card title="Water-movement animation" className="mb-5">
+        <p>
+          The animation on the Map page plays the plan's own time series: water surface per cell and
+          velocity per face, written every 10 minutes from 00:00 to 02:00 (13 steps). Depth for each
+          15 m pixel is the cell's water surface minus the GEM-15 ground under it. Cell velocity
+          vectors are recovered from the face-normal velocities by least squares. Between outputs the
+          depth is interpolated linearly. The rain drops illustrate the modelled rain rate; the flow
+          particles move in the modelled direction at an exaggerated on-screen speed.
+        </p>
+      </Card>
+
       <h2>5. What this portal cannot tell you</h2>
 
       <Card className="mb-5">

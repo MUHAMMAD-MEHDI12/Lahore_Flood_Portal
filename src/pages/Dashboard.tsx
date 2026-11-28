@@ -64,9 +64,9 @@ export default function Dashboard() {
           status="verified-model"
         />
         <StatCard
-          label="Maximum depth"
-          value={`${nf(run.data.depth.max_ft, 2)} ft`}
-          sub={`${nf(run.data.depth.max_m, 2)} m — almost entirely the burned Ravi channel`}
+          label="Maximum depth (model)"
+          value={`${nf(run.data.depth.model_cell_max_ft ?? run.data.depth.max_ft, 2)} ft`}
+          sub={`${nf(run.data.depth.model_cell_max_m ?? run.data.depth.max_m, 2)} m from the computed cell water surface. RAS Mapper's export shows ${nf(run.data.depth.max_ft, 1)} ft, an interpolation artifact.`}
           status="verified-model"
         />
         <StatCard

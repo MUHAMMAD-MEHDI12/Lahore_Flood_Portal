@@ -43,6 +43,11 @@ export interface LayerConfig {
   available?: boolean;
   /** property holding building height in metres (extrusion layers) */
   heightField?: string;
+  /** district only: polygon of everything outside it, dimmed on the map */
+  maskPath?: string;
+  /** district only: thin ring polygon extruded as a 3D wall */
+  wallPath?: string;
+  note?: string;
 }
 
 export interface TerrainMeta {

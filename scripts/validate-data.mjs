@@ -108,6 +108,10 @@ for (const L of cfg.layers) {
     continue;
   }
 
+  for (const extra of ['maskPath', 'wallPath']) {
+    if (L[extra] && !existsSync(join(DATA, L[extra]))) err(`${tag} ${extra} not found: ${L[extra]}`);
+  }
+
   const r = readJson(L.path);
   if (r.missing) { err(`${tag} file not found: ${L.path}`); continue; }
 
@@ -178,6 +182,19 @@ for (const T of cfg.tables) {
     err(`[${T.id}] demo table missing warning "${WARN_TEXT}"`);
   }
   if (r.json.status !== 'demo' && !r.json.source) err(`[${T.id}] non-demo table has no source`);
+  if (Array.isArray(r.json.frames) && r.json.depth_grid) {
+    // an animation: every frame named in the metadata must exist
+    const dir = T.path.replace(/[^/]+$/, '');
+    const pad = (i) => String(i).padStart(2, '0');
+    let missing = 0;
+    r.json.frames.forEach((_, i) => {
+      for (const kind of ['depth', 'flow']) if (!existsSync(join(DATA, `${dir}${kind}_${pad(i)}.png`))) missing++;
+    });
+    if (r.json.depth_max && !existsSync(join(DATA, dir + r.json.depth_max.path))) missing++;
+    if (missing) err(`[${T.id}] ${missing} animation frame file(s) missing`);
+    const mins = r.json.frames.map((f) => f.minute);
+    if (mins.some((m, i) => i && m <= mins[i - 1])) err(`[${T.id}] frame times are not increasing`);
+  }
   console.log(`  ok  ${T.id.padEnd(22)} table (${r.json.status}), ${(r.bytes / 1024).toFixed(0)} KB`);
 }
 

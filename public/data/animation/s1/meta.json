@@ -1,0 +1,290 @@
+{
+ "status": "verified-model",
+ "title": "Scenario S1 water movement \u2014 HEC-RAS time series",
+ "scenario": "S1 \u2014 30 mm / 2 h, no infiltration, no drainage",
+ "source": "Own HEC-RAS 7.0.2 run (lahore_pluvial_prj.p01): cell water surface and face velocity every 10 min",
+ "data_date": "2026-11-21",
+ "method": "Depth = cell water-surface elevation minus the 15 m GEM-15 ground under each pixel (sub-grid depth), resampled to the display grid with a maximum filter. Velocity per cell from face-normal velocities by least squares.",
+ "caveats": [
+  "The model run stops at 02:00, when the rain stops. What happens to the water afterwards was not simulated.",
+  "Upper bound: no infiltration and no drainage were modelled.",
+  "Depth here uses the water surface HEC-RAS computed for each cell (horizontal within the cell, as the 2D solver assumes). RAS Mapper's exported Depth (Max) uses a sloping interpolation between cells and reads deeper; at its deepest pixels it places the water up to 12 m above the cell's computed level.",
+  "Flow particles show the direction and relative speed of the modelled velocities; their on-screen speed is exaggerated so that a 2-hour event can be watched in under a minute.",
+  "The animation grid is about 63 m per pixel; click values give the deepest point within that pixel."
+ ],
+ "depth_grid": {
+  "width": 1200,
+  "height": 959,
+  "encoding": "cm = R*256 + G; alpha 255 = wet",
+  "coordinates": [
+   [
+    73.9227808628344,
+    31.77422689333782
+   ],
+   [
+    74.72190337314234,
+    31.77422689333782
+   ],
+   [
+    74.72190337314234,
+    31.13575791126077
+   ],
+   [
+    73.9227808628344,
+    31.13575791126077
+   ]
+  ]
+ },
+ "flow_grid": {
+  "width": 300,
+  "height": 240,
+  "vmax_ms": 1.5,
+  "encoding": "v = (byte - 128) / 127 * vmax; R = east, G = north; alpha 255 = wet",
+  "coordinates": [
+   [
+    73.9227808628344,
+    31.77422689333782
+   ],
+   [
+    74.72190337314234,
+    31.77422689333782
+   ],
+   [
+    74.72190337314234,
+    31.13575791126077
+   ],
+   [
+    73.9227808628344,
+    31.13575791126077
+   ]
+  ]
+ },
+ "frames": [
+  {
+   "t": 0,
+   "minute": 0,
+   "label": "00:00",
+   "rain_cumulative_mm": 0.0,
+   "wet_area_km2": {
+    "gt_0.1ft": 0.6,
+    "gt_0.5ft": 0.0,
+    "gt_1ft": 0.0
+   },
+   "max_depth_m": 0.2,
+   "flow_speed_ms": {
+    "p50": 0.0,
+    "p95": 0.0
+   },
+   "rain_rate_mm_h": 0.0
+  },
+  {
+   "t": 1,
+   "minute": 10,
+   "label": "00:10",
+   "rain_cumulative_mm": 2.5,
+   "wet_area_km2": {
+    "gt_0.1ft": 110.6,
+    "gt_0.5ft": 15.6,
+    "gt_1ft": 0.7
+   },
+   "max_depth_m": 0.46,
+   "flow_speed_ms": {
+    "p50": 0.036,
+    "p95": 0.081
+   },
+   "rain_rate_mm_h": 15.0
+  },
+  {
+   "t": 2,
+   "minute": 20,
+   "label": "00:20",
+   "rain_cumulative_mm": 5.0,
+   "wet_area_km2": {
+    "gt_0.1ft": 167.9,
+    "gt_0.5ft": 38.3,
+    "gt_1ft": 5.0
+   },
+   "max_depth_m": 1.08,
+   "flow_speed_ms": {
+    "p50": 0.044,
+    "p95": 0.123
+   },
+   "rain_rate_mm_h": 15.0
+  },
+  {
+   "t": 3,
+   "minute": 30,
+   "label": "00:30",
+   "rain_cumulative_mm": 7.5,
+   "wet_area_km2": {
+    "gt_0.1ft": 212.3,
+    "gt_0.5ft": 60.7,
+    "gt_1ft": 10.1
+   },
+   "max_depth_m": 1.92,
+   "flow_speed_ms": {
+    "p50": 0.048,
+    "p95": 0.139
+   },
+   "rain_rate_mm_h": 15.0
+  },
+  {
+   "t": 4,
+   "minute": 40,
+   "label": "00:40",
+   "rain_cumulative_mm": 10.0,
+   "wet_area_km2": {
+    "gt_0.1ft": 249.5,
+    "gt_0.5ft": 82.5,
+    "gt_1ft": 16.4
+   },
+   "max_depth_m": 2.85,
+   "flow_speed_ms": {
+    "p50": 0.051,
+    "p95": 0.148
+   },
+   "rain_rate_mm_h": 15.0
+  },
+  {
+   "t": 5,
+   "minute": 50,
+   "label": "00:50",
+   "rain_cumulative_mm": 12.5,
+   "wet_area_km2": {
+    "gt_0.1ft": 282.1,
+    "gt_0.5ft": 103.7,
+    "gt_1ft": 23.7
+   },
+   "max_depth_m": 3.23,
+   "flow_speed_ms": {
+    "p50": 0.053,
+    "p95": 0.153
+   },
+   "rain_rate_mm_h": 15.0
+  },
+  {
+   "t": 6,
+   "minute": 60,
+   "label": "01:00",
+   "rain_cumulative_mm": 15.0,
+   "wet_area_km2": {
+    "gt_0.1ft": 311.3,
+    "gt_0.5ft": 123.7,
+    "gt_1ft": 31.8
+   },
+   "max_depth_m": 3.54,
+   "flow_speed_ms": {
+    "p50": 0.054,
+    "p95": 0.157
+   },
+   "rain_rate_mm_h": 15.0
+  },
+  {
+   "t": 7,
+   "minute": 70,
+   "label": "01:10",
+   "rain_cumulative_mm": 17.5,
+   "wet_area_km2": {
+    "gt_0.1ft": 337.8,
+    "gt_0.5ft": 143.0,
+    "gt_1ft": 40.5
+   },
+   "max_depth_m": 3.69,
+   "flow_speed_ms": {
+    "p50": 0.055,
+    "p95": 0.16
+   },
+   "rain_rate_mm_h": 15.0
+  },
+  {
+   "t": 8,
+   "minute": 80,
+   "label": "01:20",
+   "rain_cumulative_mm": 20.0,
+   "wet_area_km2": {
+    "gt_0.1ft": 362.3,
+    "gt_0.5ft": 161.3,
+    "gt_1ft": 49.6
+   },
+   "max_depth_m": 3.89,
+   "flow_speed_ms": {
+    "p50": 0.056,
+    "p95": 0.164
+   },
+   "rain_rate_mm_h": 15.0
+  },
+  {
+   "t": 9,
+   "minute": 90,
+   "label": "01:30",
+   "rain_cumulative_mm": 22.5,
+   "wet_area_km2": {
+    "gt_0.1ft": 385.1,
+    "gt_0.5ft": 179.0,
+    "gt_1ft": 59.0
+   },
+   "max_depth_m": 4.04,
+   "flow_speed_ms": {
+    "p50": 0.056,
+    "p95": 0.165
+   },
+   "rain_rate_mm_h": 15.0
+  },
+  {
+   "t": 10,
+   "minute": 100,
+   "label": "01:40",
+   "rain_cumulative_mm": 25.0,
+   "wet_area_km2": {
+    "gt_0.1ft": 406.5,
+    "gt_0.5ft": 196.1,
+    "gt_1ft": 68.6
+   },
+   "max_depth_m": 4.17,
+   "flow_speed_ms": {
+    "p50": 0.057,
+    "p95": 0.168
+   },
+   "rain_rate_mm_h": 15.0
+  },
+  {
+   "t": 11,
+   "minute": 110,
+   "label": "01:50",
+   "rain_cumulative_mm": 27.5,
+   "wet_area_km2": {
+    "gt_0.1ft": 426.7,
+    "gt_0.5ft": 212.4,
+    "gt_1ft": 78.2
+   },
+   "max_depth_m": 4.28,
+   "flow_speed_ms": {
+    "p50": 0.057,
+    "p95": 0.17
+   },
+   "rain_rate_mm_h": 15.0
+  },
+  {
+   "t": 12,
+   "minute": 120,
+   "label": "02:00",
+   "rain_cumulative_mm": 30.0,
+   "wet_area_km2": {
+    "gt_0.1ft": 445.8,
+    "gt_0.5ft": 228.2,
+    "gt_1ft": 87.9
+   },
+   "max_depth_m": 4.37,
+   "flow_speed_ms": {
+    "p50": 0.057,
+    "p95": 0.172
+   },
+   "rain_rate_mm_h": 15.0
+  }
+ ],
+ "depth_max": {
+  "path": "depth_max.png",
+  "max_m": 4.37,
+  "source": "Maximum Water Surface per cell (HEC-RAS summary output) minus 15 m ground"
+ }
+}
