@@ -154,6 +154,8 @@ async function renderAt(path: string) {
 describe('Rain test panel', () => {
   it('asks for an area before it will run', async () => {
     await renderAt('/');
+    // the area is drawn by hand only — no place search
+    expect(document.body.textContent).not.toContain('Find a place');
     const run = screen.getByRole('button', { name: /Make it rain/ });
     expect((run as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: /Draw an area/ }));

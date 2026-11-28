@@ -1,69 +1,12 @@
-import { useState } from 'react';
 import type { Map as MlMap } from 'maplibre-gl';
 import Chart from './Chart';
 import { Card } from './ui';
 import { nf } from '../lib/format';
-import type { Ring } from '../sim/grid';
 import { RAIN_TEST_RAMP, type Losses, type RainTest } from '../sim/useRainTest';
 
 const FT = 3.280839895;
 
-interface Place {
-  name: string;
-  lng: number;
-  lat: number;
-  outline: Ring | null;
-}
-
-/** OpenStreetMap place search (Nominatim), limited to the Lahore window. One request per search. */
-async function searchPlaces(q: string): Promise<Place[]> {
-  const url =
-    'https://nominatim.openstreetmap.org/search?format=jsonv2&polygon_geojson=1&limit=6&bounded=1' +
-    `&viewbox=73.95,31.78,74.72,31.14&q=${encodeURIComponent(q)}`;
-  const r = await fetch(url, { headers: { Accept: 'application/json' } });
-  if (!r.ok) throw new Error(`Place search failed (${r.status})`);
-  const rows = (await r.json()) as {
-    display_name: string;
-    lon: string;
-    lat: string;
-    geojson?: { type: string; coordinates: unknown };
-  }[];
-  return rows.map((p) => {
-    let outline: Ring | null = null;
-    if (p.geojson?.type === 'Polygon') outline = (p.geojson.coordinates as Ring[])[0];
-    else if (p.geojson?.type === 'MultiPolygon') {
-      const polys = p.geojson.coordinates as Ring[][];
-      outline = polys.map((pp) => pp[0]).sort((a, b) => b.length - a.length)[0];
-    }
-    // keep outlines light: the solver only needs the shape, not every vertex
-    if (outline && outline.length > 400) {
-      const step = Math.ceil(outline.length / 400);
-      outline = outline.filter((_, i) => i % step === 0);
-    }
-    return { name: p.display_name, lng: Number(p.lon), lat: Number(p.lat), outline };
-  });
-}
-
 export default function RainTestPanel({ test, map }: { test: RainTest; map: MlMap | null }) {
-  const [q, setQ] = useState('');
-  const [places, setPlaces] = useState<Place[] | null>(null);
-  const [searching, setSearching] = useState(false);
-  const [searchError, setSearchError] = useState<string | null>(null);
-
-  const doSearch = async () => {
-    if (!q.trim()) return;
-    setSearching(true);
-    setSearchError(null);
-    try {
-      setPlaces(await searchPlaces(q.trim()));
-    } catch (e) {
-      setSearchError((e as Error).message);
-      setPlaces(null);
-    } finally {
-      setSearching(false);
-    }
-  };
-
   const busy = test.status === 'loading' || test.status === 'running';
   const s = test.stats;
   const done = test.status === 'done';
@@ -73,73 +16,14 @@ export default function RainTestPanel({ test, map }: { test: RainTest; map: MlMa
   return (
     <Card title="Test rain on an area" status="verified-model">
       <p className="mb-3 text-xs leading-relaxed text-slate-600">
-        Draw an area anywhere in Lahore — or find a place — make it rain there, and watch where the
-        water runs and where it collects. A 2D flood model runs in your browser on the GEM-15 15 m
+        Draw an area anywhere in Lahore District, make it rain there, and watch where the water runs
+        and where it collects. A 2D flood model runs in your browser on the GEM-15 15 m
         terrain; water always moves from a higher water surface to a lower one.
       </p>
 
       {/* 1. choose the area */}
       <div className="space-y-2">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">1. Choose the area</p>
-        <form
-          className="flex gap-1.5"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void doSearch();
-          }}
-        >
-          <label htmlFor="place" className="sr-only">Find a place in Lahore</label>
-          <input
-            id="place"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Find a place, e.g. Punjab University"
-            className="min-w-0 flex-1 rounded border border-slate-300 px-2.5 py-1.5 text-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
-          />
-          <button type="submit" className="btn !py-1 !text-xs" disabled={searching || !q.trim()}>
-            {searching ? 'Searching…' : 'Find'}
-          </button>
-        </form>
-        {searchError && <p className="text-xs text-rose-700">{searchError}</p>}
-        {places && (
-          <ul className="max-h-48 space-y-1 overflow-y-auto rounded border border-slate-200 p-1.5">
-            {places.length === 0 && <li className="text-xs text-slate-500">No match inside the Lahore area.</li>}
-            {places.map((p) => (
-              <li key={p.name} className="rounded p-1.5 text-xs hover:bg-slate-50">
-                <p className="line-clamp-2 text-slate-700">{p.name}</p>
-                <div className="mt-1 flex gap-1.5">
-                  {p.outline && (
-                    <button
-                      type="button"
-                      className="btn !px-2 !py-0.5 !text-[11px]"
-                      onClick={() => {
-                        test.useOutline(p.outline!);
-                        const xs = p.outline!.map((c) => c[0]);
-                        const ys = p.outline!.map((c) => c[1]);
-                        map?.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: 80, duration: 800 });
-                        setPlaces(null);
-                      }}
-                    >
-                      Use its outline
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="btn !px-2 !py-0.5 !text-[11px]"
-                    onClick={() => {
-                      map?.flyTo({ center: [p.lng, p.lat], zoom: 15, duration: 800 });
-                      setPlaces(null);
-                    }}
-                  >
-                    Go there
-                  </button>
-                </div>
-              </li>
-            ))}
-            <li className="px-1.5 pt-1 text-[10px] text-slate-400">Search © OpenStreetMap contributors (Nominatim)</li>
-          </ul>
-        )}
-
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">1. Draw the area</p>
         <div className="flex flex-wrap gap-1.5">
           {!test.drawing ? (
             <button type="button" className="btn !py-1 !text-xs" onClick={test.startDrawing} disabled={busy}>
@@ -158,7 +42,8 @@ export default function RainTestPanel({ test, map }: { test: RainTest; map: MlMa
         </div>
         {test.drawing && (
           <p className="rounded bg-sky-50 p-2 text-xs text-sky-900">
-            Click on the map to add corners. Double-click or press “Finish” to close the area.
+            Click on the map to add corners around the place you want to test. Double-click or press
+            “Finish” to close the area. Zoom in first for a precise outline.
           </p>
         )}
         {test.closed && (
