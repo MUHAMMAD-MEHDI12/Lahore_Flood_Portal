@@ -192,6 +192,8 @@ export default function StormMap(p: StormMapProps) {
     mapRef.current = m;
     (window as unknown as { __lfsaStormMap?: MlMap }).__lfsaStormMap = m; // for debugging in the console
     m.on('load', () => {
+      // keep the credits folded into the (i) button so they don't cover the map
+      el.current?.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
       // the world with Lahore District cut out: hides every place outside the district
       void fetch(asset('data/boundary/lahore_district.geojson')).then((r) => r.json()).then((gj: FeatureCollection) => {
         const g0 = gj.features[0].geometry as { type: string; coordinates: number[][][] | number[][][][] };

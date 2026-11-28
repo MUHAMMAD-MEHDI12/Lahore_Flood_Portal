@@ -8,6 +8,8 @@ import type { FeatureCollection } from 'geojson';
 import { buildAgents, type AgentSummary } from './agents';
 import { mapillaryToken } from '../config/mapillaryToken';
 import InputsTab from './InputsTab';
+import Raindrops, { type FlowSample } from './Raindrops';
+import { loadElevation } from '../sim/grid';
 import RainTestPanel from '../components/RainTestPanel';
 import { AreaRain } from '../components/WaterOverlays';
 import { useRainTest } from '../sim/useRainTest';
@@ -41,7 +43,7 @@ interface AreasFile {
   crossings: { rule: string; source: string; items: Crossing[] };
 }
 
-type Chip = 'flow' | 'hazard' | 'natural' | 'people' | 'satellite' | 'ground' | 'realistic' | 'lightning' | 'photos' | 'zones';
+type Chip = 'flow' | 'hazard' | 'natural' | 'people' | 'satellite' | 'ground' | 'realistic' | 'lightning' | 'photos' | 'zones' | 'depth' | 'drops';
 
 interface StoryStep { caption: string; camera: Camera; mode?: PaintMode; realistic?: boolean; people?: boolean; tab?: Tab; sub?: 'areas' | 'crossings' | 'lead'; holdMs?: number; playFrom?: number; atMin?: number; label?: MapLabel }
 type Tab = 'example' | 'mine' | 'draw' | 'alerts' | 'data';
@@ -61,15 +63,12 @@ export default function StormView() {
   const [startH, setStartH] = useState(10);
   const [tab, setTab] = useState<Tab>('example');
   // on a phone the panels start folded away so the whole district is visible
-  const small = typeof window !== 'undefined' && window.innerWidth < 900;
-  const [leftOpen, setLeftOpen] = useState(!small);
-  const [chartOpen, setChartOpen] = useState(!small);
-  const [rightOpen, setRightOpen] = useState(!small);
+  const [dropCount, setDropCount] = useState(6000);
   const [floodType, setFloodType] = useState<'flash' | 'river'>('flash');
   const [cmp, setCmp] = useState<CompareState>({ a: 'S1', b: 'S2', showMap: false });
   const [diffCanvas, setDiffCanvas] = useState<HTMLCanvasElement | null>(null);
   // default look: plain light map, 3D terrain and buildings, tilted (the 'Realistic' view)
-  const [chips, setChips] = useState<Record<Chip, boolean>>({ flow: true, hazard: false, natural: true, people: false, satellite: false, ground: false, realistic: true, lightning: true, photos: false, zones: false });
+  const [chips, setChips] = useState<Record<Chip, boolean>>({ flow: true, hazard: false, natural: true, people: false, satellite: false, ground: false, realistic: true, lightning: true, photos: false, zones: false, depth: true, drops: true });
   const [camera, setCamera] = useState<Camera | null>(null);
   const [caption, setCaption] = useState<string | null>(null);
   const [canvasVersion, setCanvasVersion] = useState(0);
@@ -216,6 +215,40 @@ export default function StormView() {
     };
   }, [stats]);
 
+  /* ---- ground height on the model grid, for the direction the raindrops move ---- */
+  const elev = useRef<Float32Array | null>(null);
+  useEffect(() => {
+    elev.current = null;
+    if (!stats) return;
+    const { z, nx, ny, dx_m, coordinates } = stats.grid;
+    const px0 = Math.round(lonToPx(coordinates[0][0], z)), py0 = Math.round(latToPx(coordinates[0][1], z));
+    let cancelled = false;
+    loadElevation({ z, px0, py0, nx, ny, dx: dx_m, coordinates }, 'data/terrain/{z}/{x}/{y}.png', 'data/terrain/terrain.json')
+      .then((e) => { if (!cancelled) elev.current = e; })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [stats]);
+
+  /** Water at a point now, and which way it moves: down the slope of the water surface (ground + depth). */
+  const sampleFlow = useCallback((lng: number, lat: number): FlowSample | null => {
+    const pr = pair.current, zg = elev.current;
+    if (!stats || !pr || !zg) return null;
+    const { z, nx, ny } = stats.grid;
+    const x0 = lonToPx(stats.grid.coordinates[0][0], z), y0 = latToPx(stats.grid.coordinates[0][1], z);
+    const i = Math.floor(lonToPx(lng, z) - x0), j = Math.floor(latToPx(lat, z) - y0);
+    if (i < 1 || j < 1 || i >= nx - 1 || j >= ny - 1) return null;
+    const dAt = (k: number) => (pr.a.depthCm[k] + (pr.b.depthCm[k] - pr.a.depthCm[k]) * pr.w) / 100;
+    const k = j * nx + i;
+    const d = dAt(k);
+    const v = (pr.a.speed[k] + (pr.b.speed[k] - pr.a.speed[k]) * pr.w) / 50;
+    const eta = (q: number) => (Number.isFinite(zg[q]) ? zg[q] : zg[k]) + dAt(q);
+    const gx = (eta(k + 1) - eta(k - 1)) / 2, gy = (eta(k + nx) - eta(k - nx)) / 2; // per cell, +x east, +y south
+    const g = Math.hypot(gx, gy);
+    if (g < 1e-6) return { depth: d, east: 0, north: 0 };
+    // move against the gradient (downhill); +y on the grid is south, so north = +gy
+    return { depth: d, east: (-gx / g) * v, north: (gy / g) * v };
+  }, [stats]);
+
   /* ---- click: depth, speed and hazard at a point ---- */
   const onProbe = useCallback((ll: [number, number]) => {
     if (!stats || !pair.current) return null;
@@ -349,7 +382,8 @@ export default function StormView() {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const padding = useMemo(() => ({ top: 12, bottom: bottomH, left: leftOpen ? 316 : 56, right: rightOpen ? 200 : 56 }), [bottomH, leftOpen, rightOpen]);
+  // panels no longer sit on the map, so only a small margin is kept
+  const padding = useMemo(() => ({ top: 8, bottom: 8 + 0 * bottomH, left: 8, right: 8 }), [bottomH]);
 
   /* ---- whole district in view on first load, tilted ---- */
   const fitted = useRef(false);
@@ -460,54 +494,108 @@ export default function StormView() {
   const project = index?.storms.filter((s) => s.group === 'project') ?? [];
 
   return (
-    <div className="fixed inset-0 overflow-hidden bg-slate-200 text-slate-800">
-      <StormMap
-        canvas={floodType === 'river' ? null : testLive ? test.canvas : diffCanvas ?? zoneCanvas ?? canvas}
-        coordinates={testLive && test.domain ? test.domain.coordinates : stats?.grid.coordinates ?? null}
-        canvasVersion={canvasVersion + testVersion}
-        padding={padding}
-        drawing={test.drawing}
-        shapes={shapes}
-        onMapClick={(lng, lat) => { if (!test.drawing) return false; test.addPoint(lng, lat); return true; }}
-        onMapDblClick={() => { if (test.drawing && test.ring.length >= 4) test.finishDrawing(true); }}
-        satellite={chips.satellite}
-        terrain3d={chips.realistic}
-        ground={chips.ground}
-        buildings
-        naturalWater={chips.natural}
-        agents={chips.people ? agents : null}
-        mapillaryToken={MLY}
-        streetPhotos={chips.photos}
-        onMap={setMapObj}
-        camera={camera}
-        labels={[...labels, ...(chips.zones ? pools : []), ...(stepLabel && step >= 0 ? [stepLabel] : [])]}
-        onProbe={(ll) => {
-          if (testLive) {
-            const d = test.depthAt(ll[0], ll[1]);
-            if (d === null) return null;
-            return d < 0.01 ? '<b>Dry here</b> in your rain test' : `<b>${d.toFixed(2)} m deep</b> (${(d * 3.2808).toFixed(2)} ft) in your rain test at T+${Math.floor(test.minute / 60)}:${String(Math.round(test.minute % 60)).padStart(2, '0')}`;
-          }
-          return onProbe(ll);
-        }}
-      />
-      <RainSky rateMmH={testLive ? 0 : playing || tMin > 0 ? rainNow : 0} lightning={chips.lightning} />
-      {test.ring.length >= 3 && !test.drawing && (
-        <div className="pointer-events-none absolute inset-0"><AreaRain map={mapObj} ring={test.ring} rateMmH={test.rainRateMmH} enabled={test.raining} /></div>
-      )}
+    <div className="min-h-screen bg-slate-100 text-slate-800">
+      {/* first screen: nothing sits on top of the map */}
+      <div className="grid gap-2 p-2 lg:h-screen lg:grid-cols-[300px_minmax(0,1fr)_190px]">
+        {/* ---------- map + controls ---------- */}
+        <div className="flex min-h-[72vh] flex-col gap-2 lg:order-2 lg:min-h-0">
+          <div className="relative min-h-[60vh] flex-1 overflow-hidden rounded-lg shadow lg:min-h-0">
+            <StormMap
+              canvas={floodType === 'river' ? null : testLive ? test.canvas : diffCanvas ?? zoneCanvas ?? (chips.depth ? canvas : null)}
+              coordinates={testLive && test.domain ? test.domain.coordinates : stats?.grid.coordinates ?? null}
+              canvasVersion={canvasVersion + testVersion}
+              padding={padding}
+              drawing={test.drawing}
+              shapes={shapes}
+              onMapClick={(lng, lat) => { if (!test.drawing) return false; test.addPoint(lng, lat); return true; }}
+              onMapDblClick={() => { if (test.drawing && test.ring.length >= 4) test.finishDrawing(true); }}
+              satellite={chips.satellite}
+              terrain3d={chips.realistic}
+              ground={chips.ground}
+              buildings
+              naturalWater={chips.natural}
+              agents={chips.people ? agents : null}
+              mapillaryToken={MLY}
+              streetPhotos={chips.photos}
+              onMap={setMapObj}
+              camera={camera}
+              labels={[...labels, ...(chips.zones ? pools : []), ...(stepLabel && step >= 0 ? [stepLabel] : [])]}
+              onProbe={(ll) => {
+                if (testLive) {
+                  const d = test.depthAt(ll[0], ll[1]);
+                  if (d === null) return null;
+                  return d < 0.01 ? '<b>Dry here</b> in your rain test' : `<b>${d.toFixed(2)} m deep</b> (${(d * 3.2808).toFixed(2)} ft) in your rain test at T+${Math.floor(test.minute / 60)}:${String(Math.round(test.minute % 60)).padStart(2, '0')}`;
+                }
+                return onProbe(ll);
+              }}
+            />
+            <RainSky rateMmH={testLive ? 0 : playing || tMin > 0 ? rainNow : 0} lightning={chips.lightning} />
+            {test.ring.length >= 3 && !test.drawing && (
+              <div className="pointer-events-none absolute inset-0"><AreaRain map={mapObj} ring={test.ring} rateMmH={test.rainRateMmH} enabled={test.raining} /></div>
+            )}
 
-      {/* ---------- caption ---------- */}
-      {caption && (
-        <div className="pointer-events-none absolute left-1/2 top-3 z-20 w-[min(560px,60vw)] -translate-x-1/2 rounded-lg bg-slate-950/90 px-5 py-3 text-center text-[15px] leading-snug text-white shadow-lg">
-          {caption}
+            {/* ---------- caption ---------- */}
+            {caption && (
+              <div className="pointer-events-none absolute left-1/2 top-3 z-20 w-[min(560px,60vw)] -translate-x-1/2 rounded-lg bg-slate-950/90 px-5 py-3 text-center text-[15px] leading-snug text-white shadow-lg">
+                {caption}
+              </div>
+            )}
+
+            {chips.drops && floodType === 'flash' && !testLive && (
+              <Raindrops map={mapObj} sample={sampleFlow} rateMmH={rainNow} simSecPerSec={playing ? speed * 60 : 60} density={dropCount} />
+            )}
+          </div>
+          <div ref={bottomRef as never} className="rounded-lg bg-white px-2 py-1.5 shadow">
+            <div className="flex flex-wrap items-center gap-1 text-[11px]">
+              <button aria-label={playing ? 'Pause' : 'Play'} onClick={() => { if (tMin >= total) setTMin(0); setPlaying((p) => !p); }} className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-600 text-white shadow disabled:opacity-40" disabled={!stats}>
+                {playing ? '❚❚' : '▶'}
+              </button>
+              {[5, 10, 20].map((s) => (
+                <ChipBtn key={s} on={speed === s} onClick={() => setSpeed(s)}>{s} min/s</ChipBtn>
+              ))}
+              <span className="mx-1 h-4 w-px bg-slate-200" />
+              <ChipBtn on={chips.depth} onClick={() => toggle('depth')} title="The modelled water depth on the ground">Water depth</ChipBtn>
+          <ChipBtn on={chips.drops} onClick={() => toggle('drops')} title="Live raindrops: each drop falls with the rain and then moves with the modelled water, downhill to where it collects">Raindrops (live flow)</ChipBtn>
+          {chips.drops && (
+            <label className="flex items-center gap-1 rounded-full border border-slate-300 px-2 py-0.5" title="How many raindrops are tracked at once">
+              Drops
+              <select value={dropCount} onChange={(e) => setDropCount(Number(e.target.value))} className="bg-transparent text-[11px] outline-none">
+                {[2000, 6000, 14000].map((n) => <option key={n} value={n}>{n.toLocaleString()}</option>)}
+              </select>
+            </label>
+          )}
+          <ChipBtn on={chips.flow} onClick={() => toggle('flow')}>Flow</ChipBtn>
+              <ChipBtn on={false} disabled title="Ravi river inflow is not in these rain-only runs (next model step)">River overflow</ChipBtn>
+              <ChipBtn on={chips.hazard} onClick={() => toggle('hazard')}>Hazard</ChipBtn>
+              <ChipBtn on={chips.zones} onClick={() => toggle('zones')} title="Where the water collects: the deepest water anywhere during the whole storm, with the 10 deepest pools labelled">Where water collects</ChipBtn>
+              <ChipBtn on={chips.natural} onClick={() => toggle('natural')}>Natural water</ChipBtn>
+              <ChipBtn on={chips.people} onClick={() => toggle('people')} title="Illustrative people and vehicles on flooded roads (not real positions)">People &amp; vehicles</ChipBtn>
+              <ChipBtn on={chips.satellite} onClick={() => toggle('satellite')}>Satellite</ChipBtn>
+              <ChipBtn on={chips.photos} disabled={!MLY} onClick={() => toggle('photos')}
+                title={MLY ? 'Mapillary street photos (green lines and dots; zoom in, then click a dot). Photos were taken on other days, not during this storm.' : 'Street photos need a Mapillary client token in src/config/mapillary.ts'}>
+                Street photos
+              </ChipBtn>
+              <label className="flex items-center gap-1 rounded-full border border-slate-300 px-2 py-0.5">
+                Starts
+                <select value={startH} onChange={(e) => setStartH(Number(e.target.value))} className="bg-transparent text-[11px] outline-none">
+                  {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}
+                </select>
+              </label>
+              <ChipBtn on={chips.ground} onClick={() => toggle('ground')}>Ground</ChipBtn>
+              <ChipBtn on={chips.realistic} onClick={toggleRealistic} title="3D ground and buildings. Click again to go back to your previous view.">Realistic</ChipBtn>
+              <ChipBtn on={chips.lightning} onClick={() => toggle('lightning')}>Lightning</ChipBtn>
+              <span className="ml-auto" />
+              <button onClick={() => { setStep(-1); fitDistrict(chips.realistic ? 50 : 0); }} className="rounded-full border border-slate-400 bg-white px-3 py-1 text-[11px] font-medium text-slate-800" title="Back to the whole of Lahore District">⌂ Full Lahore</button>
+              <button onClick={startFlight} disabled={!stats} className="rounded-full bg-sky-700 px-3 py-1 text-[11px] font-medium text-white disabled:opacity-40">✈ Bird's-eye flight</button>
+              <button onClick={startTour} disabled={!stats} className="rounded-full bg-slate-900 px-3 py-1 text-[11px] font-medium text-white disabled:opacity-40">▶ Guided tour</button>
+              {step >= 0 && <button onClick={() => setStep(-1)} className="rounded-full border border-slate-300 px-2 py-1 text-[11px]">■ Stop</button>}
+              <a href="#details" className="rounded-full border border-slate-300 px-2 py-1 text-[11px] text-slate-700 hover:bg-slate-50" title="The chart and the details are below the map">↓ Chart &amp; details</a>
+            </div>
+          </div>
         </div>
-      )}
 
-      {/* ---------- left panel ---------- */}
-      {!leftOpen && (
-        <button onClick={() => setLeftOpen(true)} className="absolute left-3 top-3 z-10 rounded-lg bg-white/95 px-2 py-2 text-[12px] font-medium shadow-lg" aria-label="Open the panel">☰</button>
-      )}
-      <aside style={{ maxHeight: `calc(100vh - ${bottomH + 24}px)` }} className={`absolute left-3 top-3 z-10 w-[300px] overflow-y-auto rounded-lg bg-white/95 p-3 shadow-lg backdrop-blur ${leftOpen ? '' : 'hidden'}`}>
-        <button onClick={() => setLeftOpen(false)} className="float-right -mr-1 -mt-1 rounded px-1.5 text-[13px] text-slate-500 hover:bg-slate-100" aria-label="Hide the panel" title="Hide this panel">«</button>
+        {/* ---------- left column ---------- */}
+        <aside className="overflow-y-auto rounded-lg bg-white p-3 shadow lg:order-1">
         <div className="flex items-center justify-between">
           <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Lahore District</p>
         </div>
@@ -575,14 +663,10 @@ export default function StormView() {
         )}
         {chips.photos && MLY && <p className="mt-2 text-[10px] text-slate-500">Street photos: click any green line or dot to open the nearest street photo (zoom in for dots). Photos are from other days, not this storm. © Mapillary contributors, CC BY-SA 4.0.</p>}
         {chips.people && (!agentSum || agentSum.cars + agentSum.people === 0) && <p className="mt-2 text-[10px] text-slate-500">Zoom in to street level (zoom 14.5+) to see people and vehicles.</p>}
-      </aside>
+        </aside>
 
-      {/* ---------- right panel ---------- */}
-      {!rightOpen && (
-        <button onClick={() => setRightOpen(true)} className="absolute right-3 top-3 z-10 rounded-lg bg-white/95 px-2 py-2 text-[12px] font-medium shadow-lg" aria-label="Show the numbers">📊</button>
-      )}
-      <aside style={{ maxHeight: `calc(100vh - ${bottomH + 24}px)` }} className={`absolute right-3 top-3 z-10 w-[178px] overflow-y-auto rounded-lg bg-white/95 p-3 text-[11px] shadow-lg ${rightOpen ? '' : 'hidden'}`}>
-        <button onClick={() => setRightOpen(false)} className="float-right -mr-1 -mt-1 rounded px-1.5 text-[13px] text-slate-500 hover:bg-slate-100" aria-label="Hide the numbers" title="Hide this panel">»</button>
+        {/* ---------- right column: numbers ---------- */}
+        <aside className="overflow-y-auto rounded-lg bg-white p-3 text-[11px] shadow lg:order-3">
         <p className="text-[15px] font-semibold text-slate-900">{fmtT(tMin)} <span className="text-[11px] font-normal text-slate-500">{clock(startH, tMin)}</span></p>
         {testLive && <p className="mt-1 rounded bg-sky-50 p-1 text-[10px] text-sky-800">Map shows your rain test. These numbers are for the city-wide storm.</p>}
         <Stat label="Raining now" v={rainNow.toFixed(1)} u="mm/h" />
@@ -607,51 +691,21 @@ export default function StormView() {
             </div>
           )}
         </div>
-      </aside>
+        </aside>
+      </div>
 
-      {/* ---------- bottom: controls + timeline ---------- */}
-      <section ref={bottomRef} className="absolute inset-x-3 bottom-3 z-10 rounded-lg bg-white/95 px-3 pb-1 pt-1.5 shadow-lg">
-        <div className="flex flex-wrap items-center gap-1 text-[11px]">
-          <button aria-label={playing ? 'Pause' : 'Play'} onClick={() => { if (tMin >= total) setTMin(0); setPlaying((p) => !p); }} className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-600 text-white shadow disabled:opacity-40" disabled={!stats}>
-            {playing ? '❚❚' : '▶'}
-          </button>
-          {[5, 10, 20].map((s) => (
-            <ChipBtn key={s} on={speed === s} onClick={() => setSpeed(s)}>{s} min/s</ChipBtn>
-          ))}
-          <span className="mx-1 h-4 w-px bg-slate-200" />
-          <ChipBtn on={chips.flow} onClick={() => toggle('flow')}>Flow</ChipBtn>
-          <ChipBtn on={false} disabled title="Ravi river inflow is not in these rain-only runs (next model step)">River overflow</ChipBtn>
-          <ChipBtn on={chips.hazard} onClick={() => toggle('hazard')}>Hazard</ChipBtn>
-          <ChipBtn on={chips.zones} onClick={() => toggle('zones')} title="Where the water collects: the deepest water anywhere during the whole storm, with the 10 deepest pools labelled">Where water collects</ChipBtn>
-          <ChipBtn on={chips.natural} onClick={() => toggle('natural')}>Natural water</ChipBtn>
-          <ChipBtn on={chips.people} onClick={() => toggle('people')} title="Illustrative people and vehicles on flooded roads (not real positions)">People &amp; vehicles</ChipBtn>
-          <ChipBtn on={chips.satellite} onClick={() => toggle('satellite')}>Satellite</ChipBtn>
-          <ChipBtn on={chips.photos} disabled={!MLY} onClick={() => toggle('photos')}
-            title={MLY ? 'Mapillary street photos (green lines and dots; zoom in, then click a dot). Photos were taken on other days, not during this storm.' : 'Street photos need a Mapillary client token in src/config/mapillary.ts'}>
-            Street photos
-          </ChipBtn>
-          <label className="flex items-center gap-1 rounded-full border border-slate-300 px-2 py-0.5">
-            Starts
-            <select value={startH} onChange={(e) => setStartH(Number(e.target.value))} className="bg-transparent text-[11px] outline-none">
-              {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}
-            </select>
-          </label>
-          <ChipBtn on={chips.ground} onClick={() => toggle('ground')}>Ground</ChipBtn>
-          <ChipBtn on={chips.realistic} onClick={toggleRealistic} title="3D ground and buildings. Click again to go back to your previous view.">Realistic</ChipBtn>
-          <ChipBtn on={chips.lightning} onClick={() => toggle('lightning')}>Lightning</ChipBtn>
-          <span className="ml-auto" />
-          <button onClick={() => { setStep(-1); fitDistrict(chips.realistic ? 50 : 0); }} className="rounded-full border border-slate-400 bg-white px-3 py-1 text-[11px] font-medium text-slate-800" title="Back to the whole of Lahore District">⌂ Full Lahore</button>
-          <button onClick={startFlight} disabled={!stats} className="rounded-full bg-sky-700 px-3 py-1 text-[11px] font-medium text-white disabled:opacity-40">✈ Bird's-eye flight</button>
-          <button onClick={startTour} disabled={!stats} className="rounded-full bg-slate-900 px-3 py-1 text-[11px] font-medium text-white disabled:opacity-40">▶ Guided tour</button>
-          {step >= 0 && <button onClick={() => setStep(-1)} className="rounded-full border border-slate-300 px-2 py-1 text-[11px]">■ Stop</button>}
-          <button onClick={() => setChartOpen((v) => !v)} className="rounded-full border border-slate-300 px-2 py-1 text-[11px]" title="Show or hide the chart">{chartOpen ? '▾ Chart' : '▸ Chart'}</button>
+      {/* ---------- below the map: chart and details (scroll down) ---------- */}
+      <section id="details" className="space-y-2 px-2 pb-6">
+        <div className="rounded-lg bg-white p-3 shadow">
+          <p className="mb-1 text-[13px] font-semibold text-slate-900">Rain and flooded area over time <span className="text-[11px] font-normal text-slate-500">— click the chart to jump to that moment</span></p>
+          {storm && stats ? (
+            <Timeline storm={storm} frames={stats.frames} tMin={tMin} onSeek={(t) => { setTMin(t); }} tall />
+          ) : (
+            <p className="py-6 text-center text-sm text-slate-500">{storm && !storm.has_results ? 'This storm has not been simulated yet — Data not available.' : 'Loading…'}</p>
+          )}
         </div>
-        {!chartOpen ? null : storm && stats ? (
-          <Timeline storm={storm} frames={stats.frames} tMin={tMin} onSeek={(t) => { setTMin(t); }} />
-        ) : (
-          <p className="py-6 text-center text-sm text-slate-500">{storm && !storm.has_results ? 'This storm has not been simulated yet — Data not available.' : 'Loading…'}</p>
-        )}
-        <p className="truncate pb-0.5 text-[9px] text-slate-400">
+        {storm && stats && <DetailsTable stats={stats} startH={startH} onSeek={(t) => { setTMin(t); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />}
+        <p className="px-1 text-[10px] leading-snug text-slate-500">
           Uncalibrated design storms on a {stats ? stats.grid.dx_m.toFixed(0) : '33'} m grid over GEM-15 terrain (Google, CC-BY 4.0); land cover ESA WorldCover 2021 (CC-BY 4.0); buildings Overture Maps (Google, Microsoft, OSM) — height from OSM where mapped (under 1%), others drawn at 6 m, not measured; trees from ESA WorldCover; boundary: Lahore District. Not a forecast or warning service.
           {stats && ` Mass balance error ${stats.mass_balance.error_pct}%.`}
         </p>
@@ -764,6 +818,37 @@ function AlertsTab({ areas, onFocus, sub, setSub }: { areas: AreasFile | null; o
           <p className="text-[10px] leading-snug text-slate-500">{areas.lead_time.note}</p>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Every 30 minutes of the run in one table; click a row to see that moment on the map. */
+function DetailsTable({ stats, startH, onSeek }: { stats: StormStats; startH: number; onSeek: (t: number) => void }) {
+  const rows = stats.frames.filter((f) => f.t_min % 30 === 0);
+  return (
+    <div className="overflow-x-auto rounded-lg bg-white p-3 shadow">
+      <p className="mb-1 text-[13px] font-semibold text-slate-900">Details, every 30 minutes <span className="text-[11px] font-normal text-slate-500">— click a row to see it on the map</span></p>
+      <table className="w-full min-w-[720px] text-[11px]">
+        <thead>
+          <tr className="border-b border-slate-200 text-left text-slate-500">
+            <th className="py-1 font-normal">Time</th><th className="font-normal">Clock</th><th className="text-right font-normal">Rain (mm/h)</th><th className="text-right font-normal">Rain so far (mm)</th>
+            <th className="text-right font-normal">Flooded ≥ 15 cm (km²)</th><th className="text-right font-normal">Built-up ≥ 15 cm (km²)</th><th className="text-right font-normal">Deep ≥ 50 cm (km²)</th>
+            <th className="text-right font-normal">Deepest (m)</th><th className="text-right font-normal">Unsafe for people, H3+ (km²)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((f) => (
+            <tr key={f.t_min} onClick={() => onSeek(f.t_min)} className="cursor-pointer border-b border-slate-100 hover:bg-sky-50">
+              <td className="py-1">{fmtT(f.t_min)}</td><td>{clock(startH, f.t_min)}</td>
+              <td className="text-right">{f.rain_mm_h.toFixed(1)}</td><td className="text-right">{f.rain_so_far_mm.toFixed(0)}</td>
+              <td className="text-right">{f.flooded15_km2.toFixed(1)}</td><td className="text-right">{(f.built15_km2 ?? 0).toFixed(1)}</td>
+              <td className="text-right">{f.deep50_km2.toFixed(2)}</td><td className="text-right">{f.deepest_m.toFixed(1)}</td>
+              <td className="text-right">{(f.h3_km2 + f.h4_km2 + f.h5_km2 + f.h6_km2).toFixed(2)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="mt-1 text-[10px] text-slate-500">Model run: {stats.grid.dx_m.toFixed(0)} m grid, mass balance error {stats.mass_balance.error_pct}%, computed in {Math.round(stats.runtime_s / 60)} min. Lahore District only. Uncalibrated.</p>
     </div>
   );
 }

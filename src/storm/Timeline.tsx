@@ -9,11 +9,13 @@ export default function Timeline({
   frames,
   tMin,
   onSeek,
+  tall = false,
 }: {
   storm: StormDef;
   frames: StormFrameStats[];
   tMin: number;
   onSeek: (t: number) => void;
+  tall?: boolean;
 }) {
   const total = storm.sim_hours * 60;
   const option = useMemo<EChartsOption>(() => {
@@ -33,16 +35,16 @@ export default function Timeline({
     return {
       animation: false,
       grid: [
-        { left: 44, right: 14, top: 16, height: 30 },
-        { left: 44, right: 14, top: 72, height: 26 },
+        tall ? { left: 50, right: 16, top: 22, height: 90 } : { left: 44, right: 14, top: 16, height: 30 },
+        tall ? { left: 50, right: 16, top: 150, height: 90 } : { left: 44, right: 14, top: 72, height: 26 },
       ],
       xAxis: [
         { ...axis, gridIndex: 0, axisLabel: { show: false } },
         { ...axis, gridIndex: 1 },
       ],
       yAxis: [
-        { gridIndex: 0, type: 'value', name: 'Rainfall intensity (mm/h)', nameLocation: 'end', nameGap: 6, nameTextStyle: { align: 'left', fontSize: 10, color: '#475569', padding: [0, 0, 0, -36] }, splitNumber: 1, axisLabel: { fontSize: 9, color: '#94a3b8' }, splitLine: { lineStyle: { color: '#eef2f7' } } },
-        { gridIndex: 1, type: 'value', name: 'Area flooded 15 cm or deeper (km²)', nameLocation: 'end', nameGap: 6, nameTextStyle: { align: 'left', fontSize: 10, color: '#475569', padding: [0, 0, 0, -36] }, splitNumber: 1, axisLabel: { fontSize: 9, color: '#94a3b8' }, splitLine: { lineStyle: { color: '#eef2f7' } } },
+        { gridIndex: 0, type: 'value', name: 'Rainfall intensity (mm/h)', nameLocation: 'end', nameGap: 6, nameTextStyle: { align: 'left', fontSize: 10, color: '#475569', padding: [0, 0, 0, -36] }, splitNumber: tall ? 3 : 1, axisLabel: { fontSize: 9, color: '#94a3b8' }, splitLine: { lineStyle: { color: '#eef2f7' } } },
+        { gridIndex: 1, type: 'value', name: 'Area flooded 15 cm or deeper (km²)', nameLocation: 'end', nameGap: 6, nameTextStyle: { align: 'left', fontSize: 10, color: '#475569', padding: [0, 0, 0, -36] }, splitNumber: tall ? 3 : 1, axisLabel: { fontSize: 9, color: '#94a3b8' }, splitLine: { lineStyle: { color: '#eef2f7' } } },
       ],
       tooltip: { trigger: 'axis', axisPointer: { type: 'line' }, valueFormatter: (v) => (typeof v === 'number' ? v.toFixed(1) : String(v)) },
       series: [
@@ -50,13 +52,13 @@ export default function Timeline({
         { type: 'line', xAxisIndex: 1, yAxisIndex: 1, data: area, showSymbol: false, smooth: true, lineStyle: { color: '#2563eb', width: 1.6 }, areaStyle: { color: 'rgba(59,130,246,.12)' }, name: 'km²', markLine: cursor },
       ],
     };
-  }, [storm, frames, tMin, total]);
+  }, [storm, frames, tMin, total, tall]);
 
   return (
     <ReactECharts
       option={option}
       notMerge
-      style={{ height: 122, width: '100%', cursor: 'pointer' }}
+      style={{ height: tall ? 270 : 122, width: '100%', cursor: 'pointer' }}
       onEvents={{
         click: (e: { value?: unknown }) => {
           const v = Array.isArray(e.value) ? Number(e.value[0]) : NaN;
