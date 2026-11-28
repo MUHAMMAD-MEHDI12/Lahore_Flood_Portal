@@ -38,6 +38,32 @@ export interface Grid {
   coordinates: [number, number][];
 }
 
+/** 1 for grid cells whose centre is inside the polygon(s) of a GeoJSON file */
+export function rasterizeFile(file: string, g: Grid): Uint8Array {
+  const gj = JSON.parse(fs.readFileSync(path.join(ROOT, file), 'utf8'));
+  const out = new Uint8Array(g.nx * g.ny);
+  for (const f of gj.features) {
+    const geom = f.geometry;
+    const polys: number[][][][] = geom.type === 'Polygon' ? [geom.coordinates] : geom.coordinates;
+    for (const poly of polys) {
+      const rings = poly.map((r) => r.map(([lo, la]) => [lonToPx(lo, g.z) - g.px0, latToPx(la, g.z) - g.py0]));
+      for (let j = 0; j < g.ny; j++) {
+        const y = j + 0.5;
+        const xs: number[] = [];
+        for (const pr of rings)
+          for (let a = 0, b = pr.length - 1; a < pr.length; b = a++) {
+            const [xa, ya] = pr[a], [xb, yb] = pr[b];
+            if ((ya > y) !== (yb > y)) xs.push(xa + ((y - ya) * (xb - xa)) / (yb - ya));
+          }
+        xs.sort((p, q) => p - q);
+        for (let k = 0; k + 1 < xs.length; k += 2)
+          for (let i = Math.max(0, Math.ceil(xs[k] - 0.5)); i <= Math.min(g.nx - 1, Math.floor(xs[k + 1] - 0.5)); i++) out[j * g.nx + i] = 1;
+      }
+    }
+  }
+  return out;
+}
+
 export function modelGrid(z: number): { g: Grid; mask: Uint8Array } {
   const gj = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/boundary/lahore_model_3km.geojson'), 'utf8'));
   const geom = gj.features[0].geometry;
@@ -310,7 +336,10 @@ function writeAreas(
 function main() {
   const which = process.argv[2] ?? 'd10_3h';
   const z = Number(process.argv[3] ?? 12);
-  const { g, mask } = modelGrid(z);
+  const { g, mask: rainMask } = modelGrid(z);
+  // Rain falls on the whole model area (district + 3 km) so water from just
+  // outside can run in, but everything shown and counted is Lahore District only.
+  const mask = rasterizeFile('public/data/boundary/lahore_district.geojson', g);
   const N = g.nx * g.ny;
   const zt = loadTerrain(g);
   // Outside the model area the ground stays real but gets no rain, so water can
@@ -343,7 +372,7 @@ function main() {
     fs.rmSync(out, { recursive: true, force: true });
     fs.mkdirSync(out, { recursive: true });
     const sim = new LocalInertial({
-      nx: g.nx, ny: g.ny, dx: g.dx, z: zt, rainMask: mask,
+      nx: g.nx, ny: g.ny, dx: g.dx, z: zt, rainMask,
       rainMm: storm.total_mm, rainSeconds: storm.duration_h * 3600,
       hyetoMm: storm.hyeto, hyetoIntervalSec: storm.block_min * 60,
       cn: null, cnGrid, manning: 0.05, manningGrid,

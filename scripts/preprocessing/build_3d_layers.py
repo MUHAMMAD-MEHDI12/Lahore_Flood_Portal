@@ -19,7 +19,13 @@ import numpy as np
 import duckdb
 import rasterio
 
+from shapely.geometry import shape, Point
+from shapely.prepared import prep
+
 RAW, OUT = sys.argv[1], sys.argv[2]
+# Only Lahore District is shown: every feature must touch the district polygon.
+_d = json.load(open(os.path.join(os.path.dirname(__file__), "..", "..", "public/data/boundary/lahore_district.geojson")))
+DIST = prep(shape(_d["features"][0]["geometry"]))
 os.makedirs(OUT, exist_ok=True)
 W, S, E, N = map(float, os.environ.get("BBOX", "73.96,31.17,74.69,31.75").split(","))
 
@@ -33,6 +39,8 @@ FROM read_parquet('buildings.parquet')
 stats = {"total": 0, "osm-height": 0, "osm-levels": 0, "none": 0}
 with open(os.path.join(OUT, "buildings.geojsonseq"), "w") as f:
     for bid, g, h, fl, ds in rows:
+        if not DIST.intersects(shape(json.loads(g))):
+            continue
         p = {"c": int(hashlib.md5(str(bid).encode()).hexdigest()[:2], 16) % 5}
         if h is not None and 2 <= h <= 400:
             p["h"] = round(float(h), 1); p["hs"] = "osm-height"
@@ -60,6 +68,8 @@ with open(os.path.join(OUT, "trees.geojsonseq"), "w") as f:
         ft = json.loads(line.strip("\x1e"))
         if ft["properties"].get("natural") == "tree" and ft["geometry"]["type"] == "Point":
             lo, la = ft["geometry"]["coordinates"]
+            if not DIST.contains(Point(lo, la)):
+                continue
             f.write(json.dumps({"type": "Feature", "properties": {"r": 3.5, "h": 9, "s": "osm"},
                                 "geometry": hexagon(lo, la, 3.5)}) + "\n")
             ntree += 1
@@ -75,6 +85,8 @@ with open(os.path.join(OUT, "trees.geojsonseq"), "w") as f:
     for k in range(len(rr)):
         lo = T.c + (cc[k] + jit[k, 0]) * T.a
         la = T.f + (rr[k] + jit[k, 1]) * T.e
+        if not DIST.contains(Point(lo, la)):
+            continue
         f.write(json.dumps({"type": "Feature", "properties": {"r": round(float(rad[k]), 1), "h": round(float(top[k]), 1), "s": "wc"},
                             "geometry": hexagon(lo, la, float(rad[k]))}) + "\n")
         ntree += 1
@@ -88,7 +100,7 @@ with open(os.path.join(OUT, "roads.geojsonseq"), "w") as f:
     for line in open(os.path.join(RAW, "osm_roads.geojsonseq")):
         ft = json.loads(line.strip("\x1e"))
         hw = ft["properties"].get("highway")
-        if hw in keep_hw and ft["geometry"]["type"] == "LineString":
+        if hw in keep_hw and ft["geometry"]["type"] == "LineString" and DIST.intersects(shape(ft["geometry"])):
             f.write(json.dumps({"type": "Feature", "properties": {"hw": hw, "name": ft["properties"].get("name:en") or ft["properties"].get("name")},
                                 "geometry": ft["geometry"]}) + "\n")
             nr += 1

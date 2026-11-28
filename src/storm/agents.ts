@@ -8,6 +8,7 @@
  */
 import type { Map as MlMap } from 'maplibre-gl';
 import type { Feature, FeatureCollection, Polygon } from 'geojson';
+import { insideDistrict } from './StormMap';
 
 export type DepthAt = (lng: number, lat: number) => { d: number; v: number } | null;
 
@@ -60,6 +61,7 @@ export function buildAgents(m: MlMap, depthAt: DepthAt): { fc: FeatureCollection
         const side = rnd > 0.5 ? 1 : -1;
         const off = (big ? 3.5 : 1.8) * side;
         const pl = lng + (-Math.sin(ang) * off) / mLng, pa = lat + (Math.cos(ang) * off) / 111320;
+        if (!insideDistrict(pl, pa)) { t += 40; continue; }
         const w = depthAt(pl, pa);
         const isPerson = rnd < 0.28;
         if (isPerson) {

@@ -105,8 +105,20 @@ def rnd(o):
     return o
 
 
+# only Lahore District is shown: clip the display layer to the district
+_dist = shape(json.load(open(os.path.join(ROOT, "public/data/boundary/lahore_district.geojson")))["features"][0]["geometry"]).buffer(0)
+clipped = []
 for f in feats:
-    f["geometry"]["coordinates"] = rnd(f["geometry"]["coordinates"])
+    gi = shape(f["geometry"]).buffer(0).intersection(_dist) if f["geometry"]["type"].endswith("Polygon") else shape(f["geometry"]).intersection(_dist)
+    if gi.is_empty:
+        continue
+    if gi.geom_type == "GeometryCollection":
+        continue
+    f["geometry"] = mapping(gi)
+    clipped.append(f)
+feats = clipped
+for f in feats:
+    f["geometry"]["coordinates"] = rnd(json.loads(json.dumps(f["geometry"]["coordinates"])))
 json.dump({"type": "FeatureCollection",
            "source": "OpenStreetMap contributors (ODbL), Geofabrik extract", "features": feats},
           open(os.path.join(out, "natural_water.geojson"), "w"), separators=(",", ":"))

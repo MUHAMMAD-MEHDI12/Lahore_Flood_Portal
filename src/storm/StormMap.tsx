@@ -5,6 +5,19 @@ import type { FeatureCollection } from 'geojson';
 import { asset } from '../lib/data';
 
 let pmtilesReady = false;
+/** outer rings of Lahore District, once loaded */
+export let DISTRICT_RINGS: [number, number][][] = [];
+export function insideDistrict(lng: number, lat: number): boolean {
+  for (const r of DISTRICT_RINGS) {
+    let c = false;
+    for (let a = 0, b = r.length - 1; a < r.length; b = a++) {
+      const [xa, ya] = r[a], [xb, yb] = r[b];
+      if ((ya > lat) !== (yb > lat) && lng < ((xb - xa) * (lat - ya)) / (yb - ya) + xa) c = !c;
+    }
+    if (c) return true;
+  }
+  return false;
+}
 function ensurePmtiles() {
   if (pmtilesReady) return;
   const protocol = new Protocol();
@@ -12,7 +25,8 @@ function ensurePmtiles() {
   pmtilesReady = true;
 }
 
-const ORDER = ['bg', 'base', 'sat', 'hill', 'natwater-fill', 'natwater-line', 'water', 'roads-q', 'trees', 'buildings', 'agents', 'mly-seq', 'mly-img', 'district-line', 'place-labels'];
+// outside-mask sits above everything flat (basemap, labels, water) so nothing outside Lahore District shows
+const ORDER = ['bg', 'base', 'sat', 'hill', 'natwater-fill', 'natwater-line', 'water', 'place-labels', 'outside-mask', 'roads-q', 'trees', 'buildings', 'agents', 'mly-seq', 'mly-img', 'district-line'];
 function restack(m: MlMap) {
   for (const id of ORDER) if (m.getLayer(id)) m.moveLayer(id);
 }
@@ -122,6 +136,7 @@ export default function StormMap(p: StormMapProps) {
         dem: dem,
         demT: dem,
         district: { type: 'geojson', data: asset('data/boundary/lahore_district.geojson') },
+        outside: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
         labels: { type: 'raster', tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}'], tileSize: 256, maxzoom: 16, attribution: 'Esri' },
       },
       layers: [
@@ -134,6 +149,7 @@ export default function StormMap(p: StormMapProps) {
         },
         { id: 'district-line', type: 'line', source: 'district', paint: { 'line-color': '#dc2626', 'line-width': 2, 'line-opacity': 0.85 } },
         { id: 'place-labels', type: 'raster', source: 'labels', paint: { 'raster-opacity': 0.9 } },
+        { id: 'outside-mask', type: 'fill', source: 'outside', paint: { 'fill-color': '#eef0f3', 'fill-opacity': 1 } },
       ],
     };
     const m = new MlMap({
@@ -141,6 +157,9 @@ export default function StormMap(p: StormMapProps) {
       style,
       center: [74.33, 31.47],
       zoom: 10.2,
+      minZoom: 9,
+      // keep the view on Lahore District (bbox 74.00-74.65 E, 31.20-31.72 N, with a margin)
+      maxBounds: [[73.75, 31.0], [74.9, 31.92]],
       pitch: 0,
       maxPitch: 80,
       attributionControl: { compact: true },
@@ -149,6 +168,20 @@ export default function StormMap(p: StormMapProps) {
     mapRef.current = m;
     (window as unknown as { __lfsaStormMap?: MlMap }).__lfsaStormMap = m; // for debugging in the console
     m.on('load', () => {
+      // the world with Lahore District cut out: hides every place outside the district
+      void fetch(asset('data/boundary/lahore_district.geojson')).then((r) => r.json()).then((gj: FeatureCollection) => {
+        const g0 = gj.features[0].geometry as { type: string; coordinates: number[][][] | number[][][][] };
+        const holes = g0.type === 'Polygon' ? [(g0.coordinates as number[][][])[0]] : (g0.coordinates as number[][][][]).map((p) => p[0]);
+        DISTRICT_RINGS = holes as [number, number][][];
+        (m.getSource('outside') as GeoJSONSource | undefined)?.setData({
+          type: 'Feature', properties: {},
+          geometry: { type: 'Polygon', coordinates: [[[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]], ...holes.map((h) => [...h].reverse())] },
+        });
+        if (m.getLayer('mly-img')) {
+          m.setFilter('mly-img', ['within', { type: 'Polygon', coordinates: holes }] as never);
+          m.setFilter('mly-seq', ['within', { type: 'Polygon', coordinates: holes }] as never);
+        }
+      });
       setReady(true);
       live.current.onMap?.(m);
     });
@@ -228,9 +261,9 @@ export default function StormMap(p: StormMapProps) {
     void (async () => {
       if (!m.getSource('natwater') && (await exists('data/storm_layers/natural_water.geojson')) && !cancelled) {
         m.addSource('natwater', { type: 'geojson', data: asset('data/storm_layers/natural_water.geojson') });
-        m.addLayer({ id: 'natwater-fill', type: 'fill', source: 'natwater', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#5aa5dc', 'fill-opacity': 0.8 } });
+        m.addLayer({ id: 'natwater-fill', type: 'fill', source: 'natwater', filter: ['in', ['geometry-type'], ['literal', ['Polygon', 'MultiPolygon']]], paint: { 'fill-color': '#5aa5dc', 'fill-opacity': 0.8 } });
         m.addLayer({
-          id: 'natwater-line', type: 'line', source: 'natwater', filter: ['==', ['geometry-type'], 'LineString'],
+          id: 'natwater-line', type: 'line', source: 'natwater', filter: ['in', ['geometry-type'], ['literal', ['LineString', 'MultiLineString']]],
           paint: { 'line-color': '#4a97d4', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, ['match', ['get', 'kind'], 'river', 2.5, 'canal', 1.6, 1], 15, ['match', ['get', 'kind'], 'river', 14, 'canal', 7, 3]], 'line-opacity': 0.85 },
         });
       }
@@ -302,8 +335,9 @@ export default function StormMap(p: StormMapProps) {
         maxzoom: 14,
         attribution: 'Street photos: <a href="https://www.mapillary.com" target="_blank" rel="noopener">Mapillary</a> contributors (CC BY-SA 4.0)',
       });
-      m.addLayer({ id: 'mly-seq', type: 'line', source: 'mly', 'source-layer': 'sequence', minzoom: 12, paint: { 'line-color': '#05cb63', 'line-width': 2, 'line-opacity': 0.8 } });
-      m.addLayer({ id: 'mly-img', type: 'circle', source: 'mly', 'source-layer': 'image', minzoom: 15, paint: { 'circle-color': '#05cb63', 'circle-radius': 4.5, 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 1.2 } });
+      const within = DISTRICT_RINGS.length ? (['within', { type: 'Polygon', coordinates: DISTRICT_RINGS }] as never) : undefined;
+      m.addLayer({ id: 'mly-seq', type: 'line', source: 'mly', 'source-layer': 'sequence', minzoom: 12, ...(within ? { filter: within } : {}), paint: { 'line-color': '#05cb63', 'line-width': 2, 'line-opacity': 0.8 } });
+      m.addLayer({ id: 'mly-img', type: 'circle', source: 'mly', 'source-layer': 'image', minzoom: 15, ...(within ? { filter: within } : {}), paint: { 'circle-color': '#05cb63', 'circle-radius': 4.5, 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 1.2 } });
       restack(m);
       const enter = () => (m.getCanvas().style.cursor = 'pointer');
       const leave = () => (m.getCanvas().style.cursor = '');
