@@ -295,18 +295,27 @@ export default function StormView() {
   }, [mapObj, chips.people]);
 
   /* ---- labels ---- */
-  /* ---- slow device check: if the map runs under ~24 frames a second, lighten it ---- */
+  /* ---- slow device check: measured only while the map is idle (not while tiles load),
+     and twice in a row before the detail is lowered; the user can switch it back ---- */
+  const userDetail = useRef(false);
   useEffect(() => {
-    if (lowPower || !mapObj) return;
-    let n = 0, raf = 0;
-    const t0 = performance.now();
-    const f = () => {
-      n++;
-      if (performance.now() - t0 < 4000) raf = requestAnimationFrame(f);
-      else if (n / 4 < 24 && !document.hidden) setLowPower(true);
+    if (lowPower || !mapObj || userDetail.current) return;
+    let raf = 0, slow = 0, cancelled = false;
+    const measure = () => {
+      if (cancelled || document.hidden || !mapObj.loaded()) return;
+      let n = 0;
+      const t0 = performance.now();
+      const f = () => {
+        n++;
+        if (performance.now() - t0 < 2500) raf = requestAnimationFrame(f);
+        else if (n / 2.5 < 20) { slow++; if (slow >= 2 && !userDetail.current) setLowPower(true); }
+        else slow = 0;
+      };
+      raf = requestAnimationFrame(f);
     };
-    const start = window.setTimeout(() => { raf = requestAnimationFrame(f); }, 6000);
-    return () => { window.clearTimeout(start); cancelAnimationFrame(raf); };
+    const onIdle = () => window.setTimeout(measure, 1500);
+    mapObj.on('idle', onIdle);
+    return () => { cancelled = true; mapObj.off('idle', onIdle); cancelAnimationFrame(raf); };
   }, [mapObj, lowPower]);
 
   const labels = useMemo<MapLabel[]>(() => {
@@ -670,6 +679,7 @@ export default function StormView() {
               <button onClick={startFlight} disabled={!stats} className="rounded-full bg-sky-700 px-3 py-1 text-[11px] font-medium text-white disabled:opacity-40">✈ Bird's-eye flight</button>
               <button onClick={startTour} disabled={!stats} className="rounded-full bg-slate-900 px-3 py-1 text-[11px] font-medium text-white disabled:opacity-40">▶ Guided tour</button>
               {step >= 0 && <button onClick={() => setStep(-1)} className="rounded-full border border-slate-300 px-2 py-1 text-[11px]">■ Stop</button>}
+              <ChipBtn on={!lowPower} onClick={() => { userDetail.current = true; setLowPower((v) => !v); }} title="Full detail (roofs, tree trunks, water sheen) or a lighter view for slower computers and phones">{lowPower ? 'Detail: light' : 'Detail: full'}</ChipBtn>
               <a href="#details" className="rounded-full border border-slate-300 px-2 py-1 text-[11px] text-slate-700 hover:bg-slate-50" title="The chart and the details are below the map">↓ Chart &amp; details</a>
             </div>
           </div>
