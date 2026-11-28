@@ -1,0 +1,27 @@
+name: Check Mapillary token (run by hand)
+
+# Asks Mapillary for a few photos in central Lahore with the client token in
+# src/config/mapillary.ts, and for one map tile. Prints counts only, never the token.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Query Mapillary
+        run: |
+          T=$(sed -n "s/.*MAPILLARY_CLIENT_TOKEN = '\(.*\)'.*/\1/p" src/config/mapillary.ts)
+          if [ -z "$T" ]; then echo "Token is empty: street photos are off."; exit 0; fi
+          echo "::add-mask::$T"
+          code=$(curl -s -o r.json -w "%{http_code}" -H "Authorization: OAuth $T" \
+            "https://graph.mapillary.com/images?bbox=74.30,31.54,74.36,31.60&limit=20&fields=id,captured_at,creator")
+          echo "Images API HTTP $code"
+          python3 -c "import json;d=json.load(open('r.json'));print('photos found:',len(d.get('data',[])));print('error:',d.get('error',{}).get('message'))"
+          code=$(curl -s -o t.pbf -w "%{http_code}" "https://tiles.mapillary.com/maps/vtp/mly1_public/2/14/11577/6643?access_token=$T")
+          echo "Vector tile HTTP $code, $(stat -c%s t.pbf) bytes"
