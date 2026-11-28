@@ -109,3 +109,16 @@ body {
     color: #64748b;
   }
 }
+
+/* storm clouds over the map (decoration; strength follows the rain rate) */
+.lfsa-clouds {
+  background:
+    radial-gradient(ellipse 38% 55% at 18% 0%, rgba(60, 68, 82, 0.95), transparent 70%),
+    radial-gradient(ellipse 30% 50% at 52% 4%, rgba(72, 80, 94, 0.9), transparent 70%),
+    radial-gradient(ellipse 36% 60% at 84% 0%, rgba(55, 62, 76, 0.95), transparent 70%),
+    linear-gradient(to bottom, rgba(48, 56, 70, 0.75), transparent);
+  background-size: 140% 100%;
+  animation: lfsa-drift 40s linear infinite alternate;
+}
+@keyframes lfsa-drift { from { background-position: 0% 0; } to { background-position: 100% 0; } }
+@media (prefers-reduced-motion: reduce) { .lfsa-clouds { animation: none; } }

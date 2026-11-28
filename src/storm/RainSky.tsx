@@ -7,11 +7,11 @@ const reduced = () => typeof window !== 'undefined' && window.matchMedia?.('(pre
  * plus an occasional lightning flash in heavy rain when `lightning` is on.
  * Decoration only: the water on the map comes from the simulation.
  */
-export default function RainSky({ rateMmH, lightning }: { rateMmH: number; lightning: boolean }) {
+export default function RainSky({ rateMmH, lightning, wetness = 0, lowPower = false }: { rateMmH: number; lightning: boolean; wetness?: number; lowPower?: boolean }) {
   const ref = useRef<HTMLCanvasElement | null>(null);
   const flash = useRef<HTMLDivElement | null>(null);
-  const live = useRef({ rateMmH, lightning });
-  live.current = { rateMmH, lightning };
+  const live = useRef({ rateMmH, lightning, lowPower });
+  live.current = { rateMmH, lightning, lowPower };
 
   useEffect(() => {
     const c = ref.current;
@@ -29,7 +29,8 @@ export default function RainSky({ rateMmH, lightning }: { rateMmH: number; light
       const w = c.parentElement?.clientWidth ?? 0, h = c.parentElement?.clientHeight ?? 0;
       if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
       const { rateMmH: r, lightning: lt } = live.current;
-      const want = Math.round(Math.min(900, r <= 0 ? 0 : 40 + r * 9) * (w * h) / (1400 * 800));
+      // the same intensity everywhere: the design storms are uniform over the district
+      const want = Math.round(Math.min(900, r <= 0 ? 0 : 40 + r * 9) * (w * h) / (1400 * 800) * (live.current.lowPower ? 0.5 : 1));
       while (drops.length < want) drops.push({ x: Math.random() * w, y: Math.random() * h, l: 10 + Math.random() * 16, v: 900 + Math.random() * 500 });
       if (drops.length > want) drops.length = want;
       ctx.clearRect(0, 0, w, h);
@@ -58,8 +59,14 @@ export default function RainSky({ rateMmH, lightning }: { rateMmH: number; light
     return () => cancelAnimationFrame(raf);
   }, []);
 
+  // clouds darken with the rain rate; the ground looks wet while it rains and dries after (display only)
+  const cloud = rateMmH > 0 ? Math.min(0.55, 0.18 + rateMmH / 120) : 0;
   return (
     <>
+      <div className="pointer-events-none absolute inset-0 transition-opacity duration-1000" aria-hidden="true"
+        style={{ opacity: wetness * 0.22, background: 'rgba(38,56,74,1)', mixBlendMode: 'multiply' }} />
+      <div className="lfsa-clouds pointer-events-none absolute inset-x-0 top-0 h-[45%] transition-opacity duration-1000" aria-hidden="true"
+        style={{ opacity: cloud, animationPlayState: lowPower ? 'paused' : 'running' }} />
       <canvas ref={ref} className="pointer-events-none absolute inset-0" aria-hidden="true" />
       <div ref={flash} className="pointer-events-none absolute inset-0 bg-white opacity-0 transition-opacity duration-75" aria-hidden="true" />
     </>

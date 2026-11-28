@@ -26,13 +26,16 @@ function ensurePmtiles() {
 }
 
 // outside-mask sits above everything flat (basemap, labels, water) so nothing outside Lahore District shows
-const ORDER = ['bg', 'base', 'sat', 'hill', 'buildings-flat', 'natwater-fill', 'natwater-line', 'water', 'place-labels', 'outside-mask', 'roads-q', 'trees', 'buildings', 'agents', 'mly-seq', 'mly-img', 'user-fill', 'user-line', 'user-vertex', 'user-pond', 'user-pond-label', 'district-glow', 'district-halo', 'district-line'];
+const ORDER = ['bg', 'base', 'sat', 'hill', 'parks', 'roads-case', 'roads-line', 'buildings-flat', 'natwater-fill', 'natwater-line', 'water', 'place-labels', 'outside-mask', 'roads-q', 'trees', 'tree-trunks', 'buildings', 'roofs', 'agents', 'mly-seq', 'mly-img', 'user-fill', 'user-line', 'user-vertex', 'user-pond', 'user-pond-label', 'district-glow', 'district-halo', 'district-line'];
 function restack(m: MlMap) {
   for (const id of ORDER) if (m.getLayer(id)) m.moveLayer(id);
 }
 
 /** roof colours: decoration only (Kina-style mixed roofs), not a data value */
-const ROOFS = ['#d9713c', '#4f7fb8', '#6a9e6f', '#e6e1d8', '#c4553f'];
+// Display palette (decoration only, no data meaning): sandy/cream walls, grey-purple roofs
+const WALLS = ['#eadcbf', '#e0cfae', '#f1e6cf', '#e5d4b4', '#dccaa8'];
+const ROOFS = ['#a8a2b8', '#b7b0c4', '#9d97ad', '#c2bccb', '#aea7bb'];
+const GREENS = ['#5ea83c', '#6db947', '#4f9933', '#7cc352'];
 
 const BASE = {
   // Google-Maps-like street map (colour roads, parks, water, names). Google's own map tiles
@@ -57,7 +60,7 @@ export interface MapLabel {
   id: string;
   lngLat: [number, number];
   text: string;
-  tone?: 'dark' | 'red';
+  tone?: 'dark' | 'red' | 'callout';
 }
 
 export interface StormMapProps {
@@ -65,7 +68,10 @@ export interface StormMapProps {
   coordinates: [number, number][] | null;
   /** bumped whenever the canvas content changes */
   canvasVersion: number;
-  satellite: boolean;
+  /** 'styled' = the portal's own light 3D city style; 'street' = Esri street map; 'satellite' */
+  basemap: 'styled' | 'street' | 'satellite';
+  /** slow device: fewer details and effects */
+  lowPower?: boolean;
   terrain3d: boolean;
   /** Ground (hillshade) visible */
   ground: boolean;
@@ -158,12 +164,12 @@ export default function StormMap(p: StormMapProps) {
         labels: { type: 'raster', tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}'], tileSize: 256, maxzoom: 16, attribution: 'Esri' },
       },
       layers: [
-        { id: 'bg', type: 'background', paint: { 'background-color': '#e9ecef' } },
-        { id: 'base', type: 'raster', source: 'base', paint: {} },
+        { id: 'bg', type: 'background', paint: { 'background-color': '#efe7d6' } },
+        { id: 'base', type: 'raster', source: 'base', layout: { visibility: 'none' }, paint: {} },
         { id: 'sat', type: 'raster', source: 'sat', layout: { visibility: 'none' }, paint: { 'raster-saturation': -0.1 } },
         {
           id: 'hill', type: 'hillshade', source: 'dem',
-          paint: { 'hillshade-exaggeration': 0.55, 'hillshade-shadow-color': '#3b4a5a', 'hillshade-highlight-color': '#ffffff', 'hillshade-accent-color': '#64748b' },
+          paint: { 'hillshade-exaggeration': 0.3, 'hillshade-shadow-color': '#8a7a66', 'hillshade-highlight-color': '#fffaf0', 'hillshade-accent-color': '#a89880' },
         },
         // prominent boundary: soft red glow, white halo, solid red line
         { id: 'district-glow', type: 'line', source: 'district', paint: { 'line-color': '#ef4444', 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 10, 15, 22], 'line-opacity': 0.25, 'line-blur': 6 } },
@@ -246,17 +252,23 @@ export default function StormMap(p: StormMapProps) {
   useEffect(() => {
     const m = mapRef.current;
     if (!m || !ready) return;
-    m.setLayoutProperty('base', 'visibility', p.satellite ? 'none' : 'visible');
-    m.setLayoutProperty('sat', 'visibility', p.satellite ? 'visible' : 'none');
-    m.setLayoutProperty('place-labels', 'visibility', p.satellite ? 'visible' : 'none');
-  }, [p.satellite, ready]);
+    m.setLayoutProperty('base', 'visibility', p.basemap === 'street' ? 'visible' : 'none');
+    m.setLayoutProperty('sat', 'visibility', p.basemap === 'satellite' ? 'visible' : 'none');
+    // the street map carries its own names; the other two get the transparent name layer
+    m.setLayoutProperty('place-labels', 'visibility', p.basemap === 'street' ? 'none' : 'visible');
+    const styled = p.basemap === 'styled' ? 'visible' : 'none';
+    for (const id of ['parks', 'roads-case', 'roads-line']) if (m.getLayer(id)) m.setLayoutProperty(id, 'visibility', styled);
+    // soft late-morning sun from the south-west for the 3D city
+    m.setLight({ anchor: 'map', color: '#fff3df', intensity: 0.42, position: [1.4, 215, 38] } as never);
+  }, [p.basemap, ready]);
 
   /* ---- ground + 3D ---- */
   useEffect(() => {
     const m = mapRef.current;
     if (!m || !ready) return;
     m.setLayoutProperty('hill', 'visibility', p.ground ? 'visible' : 'none');
-    m.setTerrain(p.terrain3d ? { source: 'demT', exaggeration: 1.6 } : null);
+    // true vertical scale: the ground is never exaggerated
+    m.setTerrain(p.terrain3d ? { source: 'demT', exaggeration: 1 } : null);
   }, [p.ground, p.terrain3d, ready]);
 
   /* ---- water canvas ---- */
@@ -302,10 +314,10 @@ export default function StormMap(p: StormMapProps) {
     void (async () => {
       if (!m.getSource('natwater') && (await exists('data/storm_layers/natural_water.geojson')) && !cancelled) {
         m.addSource('natwater', { type: 'geojson', data: asset('data/storm_layers/natural_water.geojson') });
-        m.addLayer({ id: 'natwater-fill', type: 'fill', source: 'natwater', filter: ['in', ['geometry-type'], ['literal', ['Polygon', 'MultiPolygon']]], paint: { 'fill-color': '#5aa5dc', 'fill-opacity': 0.8 } });
+        m.addLayer({ id: 'natwater-fill', type: 'fill', source: 'natwater', filter: ['in', ['geometry-type'], ['literal', ['Polygon', 'MultiPolygon']]], paint: { 'fill-color': '#2f8f9e', 'fill-opacity': 0.92, 'fill-outline-color': '#1f6f7c' } });
         m.addLayer({
           id: 'natwater-line', type: 'line', source: 'natwater', filter: ['in', ['geometry-type'], ['literal', ['LineString', 'MultiLineString']]],
-          paint: { 'line-color': '#4a97d4', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, ['match', ['get', 'kind'], 'river', 2.5, 'canal', 1.6, 1], 15, ['match', ['get', 'kind'], 'river', 14, 'canal', 7, 3]], 'line-opacity': 0.85 },
+          paint: { 'line-color': '#2f8f9e', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, ['match', ['get', 'kind'], 'river', 2.5, 'canal', 1.6, 1], 15, ['match', ['get', 'kind'], 'river', 14, 'canal', 7, 3]], 'line-opacity': 0.95 },
         });
       }
       restack(m);
@@ -314,7 +326,9 @@ export default function StormMap(p: StormMapProps) {
 
       if (!m.getSource('bld') && (await exists('data/storm_layers/3d/buildings.pmtiles')) && !cancelled) {
         m.addSource('bld', { type: 'vector', url: `pmtiles://${root}data/storm_layers/3d/buildings.pmtiles`, attribution: 'Buildings: Overture Maps (Google Open Buildings, Microsoft, OpenStreetMap)' });
-        const roof = ['match', ['get', 'c'], 0, ROOFS[0], 1, ROOFS[1], 2, ROOFS[2], 3, ROOFS[3], ROOFS[4]];
+        const pick = (pal: string[]) => ['match', ['get', 'c'], 0, pal[0], 1, pal[1], 2, pal[2], 3, pal[3], pal[4]];
+        const roof = pick(ROOFS);
+        const wall = pick(WALLS);
         // Full-district view: the same footprints and colours drawn flat (light), under the water
         m.addLayer({
           id: 'buildings-flat', type: 'fill', source: 'bld', 'source-layer': 'buildings', minzoom: 7.5, maxzoom: 13.6,
@@ -324,35 +338,60 @@ export default function StormMap(p: StormMapProps) {
         m.addLayer({
           id: 'buildings', type: 'fill-extrusion', source: 'bld', 'source-layer': 'buildings', minzoom: 12.5,
           paint: {
-            'fill-extrusion-color': roof,
+            'fill-extrusion-color': wall,
             'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 12.5, 0, 13.5, ['coalesce', ['get', 'h'], 6]],
-            'fill-extrusion-opacity': ['interpolate', ['linear'], ['zoom'], 12.5, 0, 13.5, 0.92],
+            'fill-extrusion-opacity': ['interpolate', ['linear'], ['zoom'], 12.5, 0, 13.5, 0.96],
             'fill-extrusion-vertical-gradient': true,
+          },
+        } as never, 'district-line');
+        // a thin roof slab on top: grey-purple roofs over cream walls (from zoom 14.5, skipped on slow devices)
+        m.addLayer({
+          id: 'roofs', type: 'fill-extrusion', source: 'bld', 'source-layer': 'buildings', minzoom: 14.5,
+          paint: {
+            'fill-extrusion-color': roof,
+            'fill-extrusion-base': ['coalesce', ['get', 'h'], 6],
+            'fill-extrusion-height': ['+', ['coalesce', ['get', 'h'], 6], 0.5],
+            'fill-extrusion-opacity': ['interpolate', ['linear'], ['zoom'], 14.5, 0, 15, 1],
+            'fill-extrusion-vertical-gradient': false,
           },
         } as never, 'district-line');
       }
       if (!m.getSource('trees') && (await exists('data/storm_layers/3d/trees.pmtiles')) && !cancelled) {
         m.addSource('trees', { type: 'vector', url: `pmtiles://${root}data/storm_layers/3d/trees.pmtiles`, attribution: 'Trees: ESA WorldCover 2021, OpenStreetMap' });
+        const green = ['match', ['get', 'g'], 0, GREENS[0], 1, GREENS[1], 2, GREENS[2], GREENS[3]];
+        const fade = ['interpolate', ['linear'], ['zoom'], 14, 0, 14.6, 1];
+        // crown (wide lower part and narrower top) and a thin trunk
         m.addLayer({
-          id: 'trees', type: 'fill-extrusion', source: 'trees', 'source-layer': 'trees', minzoom: 14,
-          paint: {
-            'fill-extrusion-color': ['interpolate', ['linear'], ['get', 'h'], 7, '#3f7a3a', 13, '#2d5e2b'],
-            'fill-extrusion-base': ['*', ['get', 'h'], 0.38],
-            'fill-extrusion-height': ['get', 'h'],
-            'fill-extrusion-opacity': 0.95,
-          },
+          id: 'trees', type: 'fill-extrusion', source: 'trees', 'source-layer': 'trees', minzoom: 14, filter: ['==', ['get', 'p'], 'c'],
+          paint: { 'fill-extrusion-color': green, 'fill-extrusion-base': ['get', 'b'], 'fill-extrusion-height': ['get', 't'], 'fill-extrusion-opacity': fade, 'fill-extrusion-vertical-gradient': true },
+        } as never, 'district-line');
+        m.addLayer({
+          id: 'tree-trunks', type: 'fill-extrusion', source: 'trees', 'source-layer': 'trees', minzoom: 15.5, filter: ['==', ['get', 'p'], 't'],
+          paint: { 'fill-extrusion-color': '#7a5b3d', 'fill-extrusion-base': ['get', 'b'], 'fill-extrusion-height': ['get', 't'], 'fill-extrusion-opacity': 1 },
         } as never, 'district-line');
       }
       if (!m.getSource('roads') && (await exists('data/storm_layers/3d/roads.pmtiles')) && !cancelled) {
         m.addSource('roads', { type: 'vector', url: `pmtiles://${root}data/storm_layers/3d/roads.pmtiles` });
+        // clean roads: white with a soft grey edge, main roads wider
+        const w = (lo: number, hi: number) => ['interpolate', ['exponential', 1.6], ['zoom'], 9, ['match', ['get', 'hw'], ['motorway', 'trunk'], lo * 1.6, ['primary', 'secondary'], lo, lo * 0.5], 16, ['match', ['get', 'hw'], ['motorway', 'trunk'], hi * 1.6, ['primary', 'secondary'], hi, hi * 0.55]];
+        m.addLayer({ id: 'roads-case', type: 'line', source: 'roads', 'source-layer': 'roads', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#b9ab90', 'line-width': w(2.0, 16) as never } });
+        m.addLayer({ id: 'roads-line', type: 'line', source: 'roads', 'source-layer': 'roads', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#fdfbf6', 'line-width': w(1.1, 12) as never } });
         // invisible: only there so road geometry can be read for the people & vehicles layer
         m.addLayer({ id: 'roads-q', type: 'line', source: 'roads', 'source-layer': 'roads', minzoom: 14, paint: { 'line-opacity': 0 } });
       }
+      if (!m.getSource('parks') && (await exists('data/storm_layers/3d/parks.pmtiles')) && !cancelled) {
+        m.addSource('parks', { type: 'vector', url: `pmtiles://${root}data/storm_layers/3d/parks.pmtiles`, attribution: 'Parks: OpenStreetMap' });
+        m.addLayer({ id: 'parks', type: 'fill', source: 'parks', 'source-layer': 'parks', paint: { 'fill-color': '#a8d68a', 'fill-opacity': 0.9 } });
+      }
+      const styled = live.current.basemap === 'styled' ? 'visible' : 'none';
+      for (const id of ['parks', 'roads-case', 'roads-line']) if (m.getLayer(id)) m.setLayoutProperty(id, 'visibility', styled);
+      if (m.getLayer('roofs')) m.setLayoutProperty('roofs', 'visibility', live.current.lowPower ? 'none' : 'visible');
+      if (m.getLayer('tree-trunks')) m.setLayoutProperty('tree-trunks', 'visibility', live.current.lowPower ? 'none' : 'visible');
       for (const id of ['buildings', 'buildings-flat', 'trees']) if (m.getLayer(id)) m.setLayoutProperty(id, 'visibility', live.current.buildings ? 'visible' : 'none');
       restack(m);
     })();
     return () => { cancelled = true; };
-  }, [p.naturalWater, p.buildings, ready]);
+  }, [p.naturalWater, p.buildings, p.lowPower, ready]);
 
   /* ---- illustrative people & vehicles ---- */
   useEffect(() => {
@@ -421,6 +460,12 @@ export default function StormMap(p: StormMapProps) {
       }
       mk.setLngLat(l.lngLat);
       const div = mk.getElement();
+      if (l.tone === 'callout') {
+        // a small dark card on a leader line, pointing at the place
+        div.className = 'pointer-events-none flex flex-col items-center';
+        div.innerHTML = `<span style="background:rgba(15,23,42,.86);color:#fff;font-size:11px;line-height:1.25;padding:4px 8px;border-radius:6px;box-shadow:0 2px 6px rgba(0,0,0,.25);white-space:nowrap">${l.text}</span><span style="width:1px;height:22px;background:rgba(255,255,255,.9)"></span><span style="width:7px;height:7px;border-radius:9px;background:#fbbf24;border:1.5px solid #fff"></span>`;
+        continue;
+      }
       div.className =
         l.tone === 'red'
           ? 'pointer-events-none flex flex-col items-center'

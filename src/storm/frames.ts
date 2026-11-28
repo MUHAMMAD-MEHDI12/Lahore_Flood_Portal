@@ -88,11 +88,11 @@ const HAZ_RGB = HAZARD.map((h) => [parseInt(h.color.slice(1, 3), 16), parseInt(h
 
 /** depth legend (blue) */
 export const DEPTH_STOPS = [
-  { m: 0.03, color: '#8fd0fb', label: '3 cm' },
-  { m: 0.15, color: '#3fa2f0', label: '15 cm' },
-  { m: 0.5, color: '#1a73d9', label: '50 cm' },
-  { m: 1.0, color: '#0e4fb0', label: '1 m' },
-  { m: 2.0, color: '#08307a', label: '2 m+' },
+  { m: 0.03, color: '#a9dcf2', label: '3 cm' },
+  { m: 0.15, color: '#4aa8de', label: '15 cm' },
+  { m: 0.5, color: '#1f78c4', label: '50 cm' },
+  { m: 1.0, color: '#14559e', label: '1 m' },
+  { m: 2.0, color: '#0b3470', label: '2 m+' },
 ];
 // 0..300 cm lookup: rgba
 const DEPTH_LUT = (() => {
@@ -184,6 +184,12 @@ export function paint(
       }
       const li = Math.min(300, cm | 0) * 4;
       let r = DEPTH_LUT[li], g = DEPTH_LUT[li + 1], bl = DEPTH_LUT[li + 2];
+      if (cm >= 15) {
+        // surface sheen: a faint, slowly moving glint on standing water (colour only —
+        // the wet area and the depth class never change)
+        const sheen = (Math.sin(i * 0.21 + j * 0.17 + phase * 0.6) + Math.sin(i * 0.13 - j * 0.23 - phase * 0.45)) * 7;
+        r = Math.min(255, Math.max(0, r + sheen)); g = Math.min(255, Math.max(0, g + sheen)); bl = Math.min(255, Math.max(0, bl + sheen));
+      }
       if (flow) {
         const v = (a.speed[k] + (b.speed[k] - a.speed[k]) * w) / 50; // m/s
         if (v > 0.05) {
