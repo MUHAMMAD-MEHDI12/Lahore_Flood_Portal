@@ -83,17 +83,26 @@ export interface StormMapProps {
 const esc = (t: string) => t.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 /** Popup with one Mapillary photo, its date and the photographer credit (CC BY-SA 4.0). */
-async function showPhoto(m: MlMap, id: string, at: [number, number], token: string) {
+async function showPhoto(m: MlMap, at: [number, number], token: string) {
   const pop = new Popup({ closeButton: true, maxWidth: '340px' }).setLngLat(at).setHTML('<p style="font-size:12px">Loading street photo…</p>').addTo(m);
   try {
-    if (!/^\d+$/.test(id)) throw new Error('bad id');
-    const r = await fetch(`https://graph.mapillary.com/${id}?fields=thumb_1024_url,captured_at,creator,compass_angle`, { headers: { Authorization: `OAuth ${token}` } });
+    // Photo ids in the map tiles are larger than JavaScript numbers can hold exactly,
+    // so the photo is looked up by its position instead (a ~40 m box around the dot).
+    const d = 0.0002;
+    const bbox = [at[0] - d, at[1] - d, at[0] + d, at[1] + d].map((v) => v.toFixed(6)).join(',');
+    const r = await fetch(`https://graph.mapillary.com/images?bbox=${bbox}&limit=10&fields=id,thumb_1024_url,captured_at,creator,computed_geometry,geometry`, { headers: { Authorization: `OAuth ${token}` } });
     if (!r.ok) throw new Error(String(r.status));
-    const j = (await r.json()) as { thumb_1024_url?: string; captured_at?: number; creator?: { username?: string } };
-    if (!j.thumb_1024_url || !/^https:\/\//.test(j.thumb_1024_url)) throw new Error('no image');
+    type Img = { id: string; thumb_1024_url?: string; captured_at?: number; creator?: { username?: string }; computed_geometry?: { coordinates: number[] }; geometry?: { coordinates: number[] } };
+    const list = ((await r.json()) as { data?: Img[] }).data ?? [];
+    const dist = (x: Img) => {
+      const c = (x.computed_geometry ?? x.geometry)?.coordinates;
+      return c ? Math.hypot(c[0] - at[0], c[1] - at[1]) : 1;
+    };
+    const j = list.filter((x) => x.thumb_1024_url).sort((p, q) => dist(p) - dist(q))[0];
+    if (!j || !j.thumb_1024_url || !/^https:\/\//.test(j.thumb_1024_url) || !/^\d+$/.test(j.id)) throw new Error('no image');
     const who = j.creator?.username ? esc(j.creator.username) : 'unknown';
     const when = j.captured_at ? new Date(j.captured_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'date unknown';
-    const link = `https://www.mapillary.com/app/?pKey=${id}`;
+    const link = `https://www.mapillary.com/app/?pKey=${j.id}`;
     pop.setHTML(
       `<img src="${esc(j.thumb_1024_url)}" alt="Street photo from Mapillary" style="width:320px;max-width:100%;border-radius:4px;display:block"/>` +
       `<p style="font-size:11px;margin-top:4px;color:#334155">Photo taken ${when} — not during this storm.</p>` +
@@ -191,7 +200,9 @@ export default function StormMap(p: StormMapProps) {
         const hit = m.queryRenderedFeatures([[e.point.x - 6, e.point.y - 6], [e.point.x + 6, e.point.y + 6]], { layers: ['mly-img'] })[0];
         const tok = live.current.mapillaryToken;
         if (hit && tok) {
-          void showPhoto(m, String(hit.properties?.id), [e.lngLat.lng, e.lngLat.lat], tok);
+          const g = hit.geometry as { type: string; coordinates: number[] };
+          const at: [number, number] = g.type === 'Point' ? [g.coordinates[0], g.coordinates[1]] : [e.lngLat.lng, e.lngLat.lat];
+          void showPhoto(m, at, tok);
           return;
         }
       }
