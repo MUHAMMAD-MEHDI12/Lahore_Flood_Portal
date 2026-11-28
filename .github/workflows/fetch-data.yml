@@ -1,0 +1,32 @@
+name: Fetch open source data (run by hand)
+
+# Downloads the open datasets the city-wide storm view needs and keeps them
+# as a workflow artifact. Nothing here is published to the site directly:
+# scripts/preprocessing turns these raw files into the small layers the
+# portal loads, so every published number can be traced back to this run.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      BBOX: "73.96,31.17,74.69,31.75"   # Lahore model area (district + 3 km)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install overturemaps rasterio requests pyarrow
+      - name: Fetch
+        run: python scripts/preprocessing/fetch_open_data.py raw
+      - uses: actions/upload-artifact@v4
+        with:
+          name: raw-open-data
+          path: raw
+          retention-days: 30
