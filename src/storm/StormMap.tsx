@@ -1,6 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
-import { Map as MlMap, Marker, Popup, type RasterTileSource, type StyleSpecification } from 'maplibre-gl';
+import { Map as MlMap, Marker, Popup, addProtocol, type RasterTileSource, type StyleSpecification, type GeoJSONSource } from 'maplibre-gl';
+import { Protocol } from 'pmtiles';
+import type { FeatureCollection } from 'geojson';
 import { asset } from '../lib/data';
+
+let pmtilesReady = false;
+function ensurePmtiles() {
+  if (pmtilesReady) return;
+  const protocol = new Protocol();
+  addProtocol('pmtiles', protocol.tile);
+  pmtilesReady = true;
+}
+
+const ORDER = ['bg', 'base', 'hill', 'natwater-fill', 'natwater-line', 'water', 'roads-q', 'trees', 'buildings', 'agents', 'district-line', 'place-labels'];
+function restack(m: MlMap) {
+  for (const id of ORDER) if (m.getLayer(id)) m.moveLayer(id);
+}
+
+/** roof colours: decoration only (Kina-style mixed roofs), not a data value */
+const ROOFS = ['#d9713c', '#4f7fb8', '#6a9e6f', '#e6e1d8', '#c4553f'];
 
 const BASE = {
   light: ['https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}'],
@@ -37,6 +55,8 @@ export interface StormMapProps {
   ground: boolean;
   buildings: boolean;
   naturalWater: boolean;
+  /** illustrative people and vehicles on roads (GeoJSON of small boxes) */
+  agents: FeatureCollection | null;
   camera: Camera | null;
   labels: MapLabel[];
   onProbe?: (lngLat: [number, number]) => string | null;
@@ -53,6 +73,7 @@ export default function StormMap(p: StormMapProps) {
   /* ---- create the map once ---- */
   useEffect(() => {
     if (!el.current) return;
+    ensurePmtiles();
     const root = new URL(import.meta.env.BASE_URL, window.location.href).href;
     const dem = {
       type: 'raster-dem' as const,
@@ -72,6 +93,7 @@ export default function StormMap(p: StormMapProps) {
         dem: dem,
         demT: dem,
         district: { type: 'geojson', data: asset('data/boundary/lahore_district.geojson') },
+        labels: { type: 'raster', tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}'], tileSize: 256, maxzoom: 16, attribution: 'Esri' },
       },
       layers: [
         { id: 'bg', type: 'background', paint: { 'background-color': '#e9ecef' } },
@@ -81,6 +103,7 @@ export default function StormMap(p: StormMapProps) {
           paint: { 'hillshade-exaggeration': 0.55, 'hillshade-shadow-color': '#3b4a5a', 'hillshade-highlight-color': '#ffffff', 'hillshade-accent-color': '#64748b' },
         },
         { id: 'district-line', type: 'line', source: 'district', paint: { 'line-color': '#dc2626', 'line-width': 2, 'line-opacity': 0.85 } },
+        { id: 'place-labels', type: 'raster', source: 'labels', paint: { 'raster-opacity': 0.9 } },
       ],
     };
     const m = new MlMap({
@@ -144,44 +167,87 @@ export default function StormMap(p: StormMapProps) {
       m.addSource('water', { type: 'canvas', canvas: p.canvas, coordinates: p.coordinates, animate: true } as never);
       m.addLayer(
         { id: 'water', type: 'raster', source: 'water', paint: { 'raster-opacity': 0.95, 'raster-resampling': 'linear', 'raster-fade-duration': 0 } },
-        m.getLayer('buildings') ? 'buildings' : 'district-line',
       );
+      restack(m);
     }
   }, [p.canvas, p.coordinates, ready]);
 
-  /* ---- natural water and buildings (loaded only when their files exist) ---- */
+  /* ---- natural water, buildings, trees (each only if its file was built) ---- */
   useEffect(() => {
     const m = mapRef.current;
     if (!m || !ready) return;
-    const ensure = async (id: string, file: string, add: () => void) => {
-      if (m.getSource(id)) return;
+    const root = new URL(import.meta.env.BASE_URL, window.location.href).href;
+    const exists = async (file: string) => {
       try {
         const r = await fetch(asset(file), { method: 'HEAD' });
-        if (!r.ok) return;
-        m.addSource(id, { type: 'geojson', data: asset(file) });
-        add();
+        return r.ok;
       } catch {
-        /* layer not built yet: stays off */
+        return false;
       }
     };
-    if (p.naturalWater)
-      void ensure('natwater', 'data/storm_layers/natural_water.geojson', () =>
-        m.addLayer({ id: 'natwater', type: 'fill', source: 'natwater', paint: { 'fill-color': '#4f9fd8', 'fill-opacity': 0.75 } }, 'water'),
-      );
-    if (m.getLayer('natwater')) m.setLayoutProperty('natwater', 'visibility', p.naturalWater ? 'visible' : 'none');
-    if (p.buildings)
-      void ensure('bld', 'data/storm_layers/buildings.geojson', () =>
+    let cancelled = false;
+    void (async () => {
+      if (!m.getSource('natwater') && (await exists('data/storm_layers/natural_water.geojson')) && !cancelled) {
+        m.addSource('natwater', { type: 'geojson', data: asset('data/storm_layers/natural_water.geojson') });
+        m.addLayer({ id: 'natwater-fill', type: 'fill', source: 'natwater', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#5aa5dc', 'fill-opacity': 0.8 } }, 'water');
         m.addLayer({
-          id: 'buildings', type: 'fill-extrusion', source: 'bld', minzoom: 12.5,
+          id: 'natwater-line', type: 'line', source: 'natwater', filter: ['==', ['geometry-type'], 'LineString'],
+          paint: { 'line-color': '#4a97d4', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, ['match', ['get', 'kind'], 'river', 2.5, 'canal', 1.6, 1], 15, ['match', ['get', 'kind'], 'river', 14, 'canal', 7, 3]], 'line-opacity': 0.85 },
+        }, 'water');
+      }
+      const vis = live.current.naturalWater ? 'visible' : 'none';
+      for (const id of ['natwater-fill', 'natwater-line']) if (m.getLayer(id)) m.setLayoutProperty(id, 'visibility', vis);
+
+      if (!m.getSource('bld') && (await exists('data/storm_layers/3d/buildings.pmtiles')) && !cancelled) {
+        m.addSource('bld', { type: 'vector', url: `pmtiles://${root}data/storm_layers/3d/buildings.pmtiles`, attribution: 'Buildings: Overture Maps (Google Open Buildings, Microsoft, OpenStreetMap)' });
+        m.addLayer({
+          id: 'buildings', type: 'fill-extrusion', source: 'bld', 'source-layer': 'buildings', minzoom: 13,
           paint: {
-            'fill-extrusion-color': ['coalesce', ['get', 'c'], '#d6d3cd'],
+            'fill-extrusion-color': ['match', ['get', 'c'], 0, ROOFS[0], 1, ROOFS[1], 2, ROOFS[2], 3, ROOFS[3], ROOFS[4]],
             'fill-extrusion-height': ['coalesce', ['get', 'h'], 6],
-            'fill-extrusion-opacity': 0.92,
+            'fill-extrusion-opacity': 0.95,
+            'fill-extrusion-vertical-gradient': true,
           },
-        } as never),
-      );
-    if (m.getLayer('buildings')) m.setLayoutProperty('buildings', 'visibility', p.buildings ? 'visible' : 'none');
+        } as never, 'district-line');
+      }
+      if (!m.getSource('trees') && (await exists('data/storm_layers/3d/trees.pmtiles')) && !cancelled) {
+        m.addSource('trees', { type: 'vector', url: `pmtiles://${root}data/storm_layers/3d/trees.pmtiles`, attribution: 'Trees: ESA WorldCover 2021, OpenStreetMap' });
+        m.addLayer({
+          id: 'trees', type: 'fill-extrusion', source: 'trees', 'source-layer': 'trees', minzoom: 14,
+          paint: {
+            'fill-extrusion-color': ['interpolate', ['linear'], ['get', 'h'], 7, '#3f7a3a', 13, '#2d5e2b'],
+            'fill-extrusion-base': ['*', ['get', 'h'], 0.38],
+            'fill-extrusion-height': ['get', 'h'],
+            'fill-extrusion-opacity': 0.95,
+          },
+        } as never, 'district-line');
+      }
+      if (!m.getSource('roads') && (await exists('data/storm_layers/3d/roads.pmtiles')) && !cancelled) {
+        m.addSource('roads', { type: 'vector', url: `pmtiles://${root}data/storm_layers/3d/roads.pmtiles` });
+        // invisible: only there so road geometry can be read for the people & vehicles layer
+        m.addLayer({ id: 'roads-q', type: 'line', source: 'roads', 'source-layer': 'roads', minzoom: 14, paint: { 'line-opacity': 0 } });
+      }
+      for (const id of ['buildings', 'trees']) if (m.getLayer(id)) m.setLayoutProperty(id, 'visibility', live.current.buildings ? 'visible' : 'none');
+      restack(m);
+    })();
+    return () => { cancelled = true; };
   }, [p.naturalWater, p.buildings, ready]);
+
+  /* ---- illustrative people & vehicles ---- */
+  useEffect(() => {
+    const m = mapRef.current;
+    if (!m || !ready) return;
+    const src = m.getSource('agents') as GeoJSONSource | undefined;
+    const data = p.agents ?? { type: 'FeatureCollection', features: [] };
+    if (!src) {
+      m.addSource('agents', { type: 'geojson', data });
+      m.addLayer({
+        id: 'agents', type: 'fill-extrusion', source: 'agents', minzoom: 14.5,
+        paint: { 'fill-extrusion-color': ['get', 'col'], 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-base': ['get', 'b'], 'fill-extrusion-opacity': 1 },
+      } as never);
+      restack(m);
+    } else src.setData(data);
+  }, [p.agents, ready]);
 
   /* ---- camera (story steps) ---- */
   useEffect(() => {

@@ -44,6 +44,8 @@ vi.mock('maplibre-gl', () => {
     setTerrain() {}
     setLayoutProperty() {}
     flyTo() {}
+    getZoom() { return 10; }
+    moveLayer() {}
     getCanvas() {
       return { style: {}, toDataURL: () => 'data:,' };
     }
@@ -67,6 +69,7 @@ vi.mock('maplibre-gl', () => {
       remove() {}
     },
     setWorkerUrl: () => {},
+    addProtocol: () => {},
     Marker: class {
       setLngLat() { return this; }
       addTo() { return this; }

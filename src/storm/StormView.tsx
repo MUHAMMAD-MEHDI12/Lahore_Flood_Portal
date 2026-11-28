@@ -4,6 +4,9 @@ import { fetchJson } from '../lib/data';
 import StormMap, { type Camera, type MapLabel } from './StormMap';
 import Timeline from './Timeline';
 import RainSky from './RainSky';
+import type { Map as MlMap } from 'maplibre-gl';
+import type { FeatureCollection } from 'geojson';
+import { buildAgents, type AgentSummary } from './agents';
 import { DEPTH_STOPS, HAZARD, hazardClass, loadFrame, paint, type Frame, type PaintMode, type StormIndex, type StormStats } from './frames';
 
 /* ---------- helpers ---------- */
@@ -20,12 +23,18 @@ const latToPx = (lat: number, z: number) => {
   return ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * TILE * 2 ** z;
 };
 
-interface AreaRow { name: string; parent?: string; level: 'severe' | 'warning' | 'watch'; first50_min?: number | null; first15_min?: number | null; people_flooded?: number | null; people_total?: number | null }
-interface AreasFile { unit_label: string; source: string; rule: string; areas: AreaRow[] }
+interface AreaRow { name: string; parent?: string; lon?: number; lat?: number; level: 'severe' | 'warning' | 'watch'; first50_min?: number | null; first15_min?: number | null; people_flooded?: number | null; people_total?: number | null }
+interface Crossing { kind: string; name: string | null; osm: string; lon: number; lat: number; peak_m: number; cut: boolean; cut_from_min: number | null }
+interface AreasFile {
+  unit_label: string; source: string; rule: string; areas: AreaRow[];
+  tehsils: { name: string; people_total: number; people_flooded: number; people_deep: number; flooded15_km2: number }[];
+  lead_time: { note: string; by_lead: { lead_min: number; people_at_risk: number; reach_safety: number[] }[] };
+  crossings: { rule: string; source: string; items: Crossing[] };
+}
 
 type Chip = 'flow' | 'hazard' | 'natural' | 'people' | 'satellite' | 'ground' | 'realistic' | 'lightning';
 
-interface StoryStep { caption: string; camera: Camera; mode?: PaintMode; realistic?: boolean; tab?: 'example' | 'mine' | 'alerts' }
+interface StoryStep { caption: string; camera: Camera; mode?: PaintMode; realistic?: boolean; people?: boolean; tab?: 'example' | 'mine' | 'alerts'; sub?: 'areas' | 'crossings' | 'lead' }
 
 export default function StormView() {
   const [index, setIndex] = useState<StormIndex | null>(null);
@@ -42,6 +51,7 @@ export default function StormView() {
   const [camera, setCamera] = useState<Camera | null>(null);
   const [caption, setCaption] = useState<string | null>(null);
   const [canvasVersion, setCanvasVersion] = useState(0);
+  const [alertSub, setAlertSub] = useState<'areas' | 'crossings' | 'lead'>('areas');
   const toggle = (c: Chip) => setChips((s) => ({ ...s, [c]: !s[c] }));
 
   /* ---- data ---- */
@@ -137,28 +147,65 @@ export default function StormView() {
     return () => cancelAnimationFrame(raf);
   }, [chips.flow, mode, stats, drawNow]);
 
-  /* ---- click: depth, speed and hazard at a point ---- */
-  const onProbe = useCallback((ll: [number, number]) => {
+  /* ---- water at a point (current time) ---- */
+  const depthAt = useCallback((lng: number, lat: number) => {
     const pr = pair.current;
     if (!stats || !pr) return null;
     const { z, nx, ny } = stats.grid;
-    const [x0, y0] = [lonToPx(stats.grid.coordinates[0][0], z), latToPx(stats.grid.coordinates[0][1], z)];
-    const i = Math.floor(lonToPx(ll[0], z) - x0), j = Math.floor(latToPx(ll[1], z) - y0);
-    if (i < 0 || j < 0 || i >= nx || j >= ny) return '<b>Outside the model area</b>';
+    const x0 = lonToPx(stats.grid.coordinates[0][0], z), y0 = latToPx(stats.grid.coordinates[0][1], z);
+    const i = Math.floor(lonToPx(lng, z) - x0), j = Math.floor(latToPx(lat, z) - y0);
+    if (i < 0 || j < 0 || i >= nx || j >= ny) return null;
     const k = j * nx + i;
-    const cm = pr.a.depthCm[k] + (pr.b.depthCm[k] - pr.a.depthCm[k]) * pr.w;
-    const v = (pr.a.speed[k] + (pr.b.speed[k] - pr.a.speed[k]) * pr.w) / 50;
+    return {
+      d: (pr.a.depthCm[k] + (pr.b.depthCm[k] - pr.a.depthCm[k]) * pr.w) / 100,
+      v: (pr.a.speed[k] + (pr.b.speed[k] - pr.a.speed[k]) * pr.w) / 50,
+    };
+  }, [stats]);
+
+  /* ---- click: depth, speed and hazard at a point ---- */
+  const onProbe = useCallback((ll: [number, number]) => {
+    if (!stats || !pair.current) return null;
+    const w = depthAt(ll[0], ll[1]);
+    if (!w) return '<b>Outside the model area</b>';
+    const cm = w.d * 100, v = w.v;
     if (cm < 1) return `<b>Dry</b> at ${fmtT(tMin)}<br><span style="color:#64748b">less than 1 cm of water</span>`;
     const hc = hazardClass(cm / 100, v);
     const hz = HAZARD[hc - 1];
     return `<b>${(cm / 100).toFixed(2)} m deep</b>, moving ${v.toFixed(2)} m/s<br>at ${fmtT(tMin)} (${clock(startH, tMin)})<br><span style="display:inline-block;width:9px;height:9px;background:${hz.color};margin-right:4px"></span>${hz.label}: ${hz.who}<br><span style="color:#64748b;font-size:11px">Model cell ${stats.grid.dx_m.toFixed(0)} m — uncalibrated</span>`;
-  }, [stats, tMin, startH]);
+  }, [stats, tMin, startH, depthAt]);
+
+  /* ---- illustrative people & vehicles ---- */
+  const [mapObj, setMapObj] = useState<MlMap | null>(null);
+  const [agents, setAgents] = useState<FeatureCollection | null>(null);
+  const [agentSum, setAgentSum] = useState<AgentSummary | null>(null);
+  const depthAtRef = useRef(depthAt);
+  depthAtRef.current = depthAt;
+  useEffect(() => {
+    if (!mapObj || !chips.people) { setAgents(null); setAgentSum(null); return; }
+    let timer = 0;
+    const rebuild = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const r = buildAgents(mapObj, depthAtRef.current);
+        setAgents(r.fc);
+        setAgentSum(r.sum);
+      }, 250);
+    };
+    rebuild();
+    mapObj.on('moveend', rebuild);
+    mapObj.on('idle', rebuild);
+    const iv = window.setInterval(rebuild, 1500); // follow the water as time moves
+    return () => { mapObj.off('moveend', rebuild); mapObj.off('idle', rebuild); window.clearInterval(iv); window.clearTimeout(timer); };
+  }, [mapObj, chips.people]);
 
   /* ---- labels ---- */
   const labels = useMemo<MapLabel[]>(() => {
-    if (!fNow || fNow.deepest_m < 0.05) return [];
-    return [{ id: 'deepest', lngLat: [fNow.deepest_lon, fNow.deepest_lat], text: `Deepest: ${fNow.deepest_m.toFixed(1)} m`, tone: 'red' }];
-  }, [fNow]);
+    const out: MapLabel[] = [];
+    if (fNow && fNow.deepest_m >= 0.05) out.push({ id: 'deepest', lngLat: [fNow.deepest_lon, fNow.deepest_lat], text: `Deepest: ${fNow.deepest_m.toFixed(1)} m`, tone: 'red' });
+    const w = agentSum?.worst;
+    if (chips.people && w) out.push({ id: 'agent', lngLat: [w.lng, w.lat], text: `${w.kind === 'car' ? 'Car could be swept away' : 'Person unsafe'}: ${w.d.toFixed(1)} m deep, ${w.v.toFixed(1)} m/s`, tone: 'red' });
+    return out;
+  }, [fNow, agentSum, chips.people]);
 
   /* ---- guided tour ---- */
   const story = useMemo<StoryStep[]>(() => {
@@ -171,7 +218,15 @@ export default function StormView() {
       { caption: `A ${rpLabel(storm.rp) ? rpLabel(storm.rp).replace('1 in', '1-in-').replace(' years', '-year') + ', ' : ''}${storm.duration_h}-hour storm over the whole of Lahore District: rain, soil, land cover and terrain, simulated as the storm passes.`, camera: { center: [74.33, 31.46], zoom: 10.1, pitch: 35, bearing: -10 }, mode: 'depth' },
       { caption: 'Closer: the ground in 3D from GEM-15 terrain, and the water running across it to the low ground.', camera: { center: focus, zoom: 13.4, pitch: 62, bearing: 25 }, realistic: true, mode: 'depth' },
       { caption: 'The same water by who it is dangerous for: depth and speed together (Australian Rainfall and Runoff 2019 hazard classes).', camera: { center: focus, zoom: 14.2, pitch: 55, bearing: -20 }, mode: 'hazard', realistic: true },
-      { caption: areas ? `Which areas to warn first: ${severe} reach severe and ${warn} warning level in this storm.` : 'Which areas to warn first: the area list for this storm is not built yet.', camera: { center: [74.33, 31.46], zoom: 10.2, pitch: 0, bearing: 0 }, mode: 'depth', realistic: false, tab: 'alerts' },
+      { caption: 'Down to the street: people and vehicles at true size on the roads this storm floods (illustrative positions).', camera: { center: focus, zoom: 16.2, pitch: 65, bearing: 40 }, mode: 'depth', realistic: true, people: true },
+      { caption: areas ? `Which areas to warn first: ${severe} localities reach severe and ${warn} warning level in this storm.` : 'Which areas to warn first: the area list for this storm is not built yet.', camera: { center: [74.33, 31.46], zoom: 10.2, pitch: 0, bearing: 0 }, mode: 'depth', realistic: false, people: false, tab: 'alerts', sub: 'areas' },
+      ...(areas ? [{
+        caption: `Footbridges, fords and culvert crossings the water cuts: ${areas.crossings.items.filter((c) => c.kind === 'footbridge' && c.cut).length} of ${areas.crossings.items.filter((c) => c.kind === 'footbridge').length} footbridges, ${areas.crossings.items.filter((c) => c.kind === 'ford' && c.cut).length} of ${areas.crossings.items.filter((c) => c.kind === 'ford').length} fords.`,
+        camera: { center: [74.33, 31.46] as [number, number], zoom: 10.4, pitch: 0, bearing: 0 }, mode: 'depth' as PaintMode, tab: 'alerts' as const, sub: 'crossings' as const,
+      }, (() => {
+        const l30 = areas.lead_time.by_lead.find((x) => x.lead_min === 30)!, l0 = areas.lead_time.by_lead.find((x) => x.lead_min === 0)!;
+        return { caption: `30 minutes' more warning: ${(l30.reach_safety[0] - l0.reach_safety[0]).toLocaleString()} to ${(l30.reach_safety[2] - l0.reach_safety[2]).toLocaleString()} more people reach safety (under assumed response rates).`, camera: { center: [74.33, 31.46] as [number, number], zoom: 10.4, pitch: 0, bearing: 0 }, mode: 'depth' as PaintMode, tab: 'alerts' as const, sub: 'lead' as const };
+      })()] : []),
     ];
   }, [storm, stats, areas]);
   const [step, setStep] = useState(-1);
@@ -180,8 +235,9 @@ export default function StormView() {
     const s = story[step];
     setCaption(s.caption);
     setCamera({ ...s.camera });
-    setChips((c) => ({ ...c, hazard: s.mode === 'hazard', realistic: s.realistic ?? c.realistic }));
+    setChips((c) => ({ ...c, hazard: s.mode === 'hazard', realistic: s.realistic ?? c.realistic, people: s.people ?? c.people }));
     if (s.tab) setTab(s.tab);
+    if (s.sub) setAlertSub(s.sub);
     const id = setTimeout(() => setStep((x) => (x + 1 < story.length ? x + 1 : -1)), 9000);
     return () => clearTimeout(id);
   }, [step, story]);
@@ -208,8 +264,10 @@ export default function StormView() {
         satellite={chips.satellite}
         terrain3d={chips.realistic}
         ground={chips.ground}
-        buildings={chips.realistic}
+        buildings
         naturalWater={chips.natural}
+        agents={chips.people ? agents : null}
+        onMap={setMapObj}
         camera={camera}
         labels={labels}
         onProbe={onProbe}
@@ -265,7 +323,13 @@ export default function StormView() {
           </div>
         )}
 
-        {tab === 'alerts' && <AlertsTab areas={areas} />}
+        {tab === 'alerts' && <AlertsTab areas={areas} sub={alertSub} setSub={setAlertSub} onFocus={(lng, lat) => setCamera({ center: [lng, lat], zoom: 14.5, pitch: 55, bearing: 0 })} />}
+        {chips.people && agentSum && agentSum.cars + agentSum.people > 0 && (
+          <p className="mt-2 rounded bg-amber-50 p-2 text-[10px] leading-snug text-amber-900">
+            In view: {agentSum.carsUnsafe} of {agentSum.cars} vehicles and {agentSum.peopleUnsafe} of {agentSum.people} people stand in water unsafe for them (ARR 2019). People and vehicles are illustrative — placed along OpenStreetMap roads, not real positions.
+          </p>
+        )}
+        {chips.people && (!agentSum || agentSum.cars + agentSum.people === 0) && <p className="mt-2 text-[10px] text-slate-500">Zoom in to street level (zoom 14.5+) to see people and vehicles.</p>}
       </aside>
 
       {/* ---------- right panel ---------- */}
@@ -375,21 +439,72 @@ function StormCard({ s, active, onClick }: { s: { name: string; rp?: number; tot
   );
 }
 
-function AlertsTab({ areas }: { areas: AreasFile | null }) {
-  if (!areas) return <p className="mt-3 text-[12px] text-slate-500">Data not available: the list of areas to warn is built from official boundaries and population data, which are being prepared for this storm.</p>;
+function AlertsTab({ areas, onFocus, sub, setSub }: { areas: AreasFile | null; onFocus: (lng: number, lat: number) => void; sub: 'areas' | 'crossings' | 'lead'; setSub: (s: 'areas' | 'crossings' | 'lead') => void }) {
+  const [lead, setLead] = useState(30);
+  const [all, setAll] = useState(false);
+  if (!areas) return <p className="mt-3 text-[12px] text-slate-500">Data not available: this storm has no area list yet.</p>;
   const order = { severe: 0, warning: 1, watch: 2 } as const;
-  const rows = [...areas.areas].sort((a, b) => order[a.level] - order[b.level] || (a.first50_min ?? 1e9) - (b.first50_min ?? 1e9));
+  const rows = [...areas.areas].sort((a, b) => order[a.level] - order[b.level] || (a.first50_min ?? a.first15_min ?? 1e9) - (b.first50_min ?? b.first15_min ?? 1e9));
+  const nSev = rows.filter((r) => r.level === 'severe').length, nWarn = rows.filter((r) => r.level === 'warning').length;
+  const items = areas.crossings.items;
+  const cut = items.filter((c) => c.cut).sort((a, b) => (a.cut_from_min ?? 1e9) - (b.cut_from_min ?? 1e9));
+  const count = (k: string) => `${items.filter((c) => c.kind === k && c.cut).length} of ${items.filter((c) => c.kind === k).length}`;
+  const L = areas.lead_time.by_lead.find((x) => x.lead_min === lead)!;
+  const L0 = areas.lead_time.by_lead.find((x) => x.lead_min === 0)!;
   return (
-    <div className="mt-2 space-y-1.5 text-[11px]">
-      {rows.slice(0, 40).map((a) => (
-        <div key={a.name + a.parent} className="rounded border border-slate-200 p-2">
-          <p className="flex items-center gap-2"><span className={`rounded border px-1 text-[10px] ${a.level === 'severe' ? 'border-red-400 text-red-700' : a.level === 'warning' ? 'border-amber-400 text-amber-700' : 'border-slate-300 text-slate-600'}`}>{a.level[0].toUpperCase() + a.level.slice(1)}</span><b className="text-slate-900">{a.name}</b></p>
-          {a.parent && <p className="text-slate-500">{a.parent}</p>}
-          {a.first50_min != null && <p>over 50 cm by {fmtT(a.first50_min)}</p>}
-          {a.people_flooded != null && a.people_total != null && <p>≈ {a.people_flooded.toLocaleString()} of {a.people_total.toLocaleString()} people live where it floods</p>}
+    <div className="mt-2 text-[11px]">
+      <div className="mb-2 flex gap-1">
+        {([['areas', 'Areas to warn'], ['crossings', 'Crossings'], ['lead', 'Warning time']] as const).map(([k, l]) => (
+          <button key={k} onClick={() => setSub(k)} className={`rounded-full border px-2 py-0.5 ${sub === k ? 'border-blue-500 bg-blue-50 text-blue-800' : 'border-slate-300 text-slate-600'}`}>{l}</button>
+        ))}
+      </div>
+      {sub === 'areas' && (
+        <div className="space-y-1.5">
+          <p className="text-slate-700"><b>{nSev}</b> localities reach severe and <b>{nWarn}</b> warning in this storm.</p>
+          {(all ? rows : rows.slice(0, 12)).map((a) => (
+            <button key={a.name + (a.parent ?? '') + a.level} onClick={() => a.lon != null && a.lat != null && onFocus(a.lon, a.lat)} className="block w-full rounded border border-slate-200 p-2 text-left hover:border-slate-300">
+              <span className="flex items-center gap-2"><span className={`rounded border px-1 text-[10px] ${a.level === 'severe' ? 'border-red-400 text-red-700' : a.level === 'warning' ? 'border-amber-400 text-amber-700' : 'border-slate-300 text-slate-600'}`}>{a.level[0].toUpperCase() + a.level.slice(1)}</span><b className="text-slate-900">{a.name}</b></span>
+              {a.parent && <span className="block text-slate-500">{a.parent}</span>}
+              {a.first50_min != null ? <span className="block">over 50 cm by {fmtT(a.first50_min)}</span> : a.first15_min != null && <span className="block">over 15 cm by {fmtT(a.first15_min)}</span>}
+              {a.people_flooded != null && a.people_total != null && <span className="block">≈ {a.people_flooded.toLocaleString()} of {a.people_total.toLocaleString()} people live where it floods</span>}
+            </button>
+          ))}
+          <button onClick={() => setAll((v) => !v)} className="rounded-full border border-slate-300 px-2 py-0.5">{all ? 'Show fewer' : `All ${rows.length} localities`}</button>
+          <div className="mt-2 rounded bg-slate-50 p-2">
+            <p className="mb-1 font-medium text-slate-700">By tehsil</p>
+            {areas.tehsils.map((t) => (
+              <p key={t.name} className="flex justify-between gap-2"><span>{t.name.replace(' Tehsil', '')}</span><span className="text-slate-600">{t.people_flooded.toLocaleString()} people · {t.flooded15_km2} km²</span></p>
+            ))}
+          </div>
+          <p className="text-[10px] leading-snug text-slate-500">{areas.rule} Units: {areas.unit_label}. Sources: {areas.source}.</p>
         </div>
-      ))}
-      <p className="text-[10px] leading-snug text-slate-500">{areas.rule} Units: {areas.unit_label}. Source: {areas.source}.</p>
+      )}
+      {sub === 'crossings' && (
+        <div className="space-y-1.5">
+          <p className="text-slate-700">Footbridges: <b>{count('footbridge')}</b> cut · Fords: <b>{count('ford')}</b> · Culvert crossings: <b>{count('culvert')}</b> in this run.</p>
+          {cut.slice(0, 30).map((c) => (
+            <button key={c.osm} onClick={() => onFocus(c.lon, c.lat)} className="block w-full rounded border border-slate-200 p-2 text-left hover:border-slate-300">
+              <span className="flex items-center gap-2"><span className="rounded border border-red-400 px-1 text-[10px] text-red-700">{c.kind[0].toUpperCase() + c.kind.slice(1)}</span><b className="text-slate-900">{c.name ?? `Unnamed ${c.kind}`}</b></span>
+              {c.cut_from_min != null && <span className="block">cut from {fmtT(c.cut_from_min)}</span>}
+              <span className="block">water up to {c.peak_m.toFixed(1)} m at the crossing</span>
+            </button>
+          ))}
+          {cut.length === 0 && <p className="text-slate-500">No crossing reaches 0.3 m in this storm.</p>}
+          <p className="text-[10px] leading-snug text-slate-500">{areas.crossings.rule} Source: {areas.crossings.source}.</p>
+        </div>
+      )}
+      {sub === 'lead' && (
+        <div className="space-y-1.5">
+          <div className="flex gap-1">
+            {areas.lead_time.by_lead.map((x) => (
+              <button key={x.lead_min} onClick={() => setLead(x.lead_min)} className={`flex-1 rounded border px-1 py-1 ${lead === x.lead_min ? 'border-blue-500 bg-blue-50 text-blue-800' : 'border-slate-300'}`}>{x.lead_min === 0 ? 'No lead' : `${x.lead_min} min`}</button>
+            ))}
+          </div>
+          <p>Of <b>{L.people_at_risk.toLocaleString()}</b> people whose homes reach 50 cm:</p>
+          <p>{lead === 0 ? 'With no warning' : `Warned ${lead} minutes before`}: <b>{L.reach_safety[1].toLocaleString()}</b> reach safety ({L.reach_safety[0].toLocaleString()}–{L.reach_safety[2].toLocaleString()}){lead > 0 && <>, <b>{(L.reach_safety[1] - L0.reach_safety[1]).toLocaleString()}</b> more than with no lead ({(L.reach_safety[0] - L0.reach_safety[0]).toLocaleString()}–{(L.reach_safety[2] - L0.reach_safety[2]).toLocaleString()})</>}.</p>
+          <p className="text-[10px] leading-snug text-slate-500">{areas.lead_time.note}</p>
+        </div>
+      )}
     </div>
   );
 }
