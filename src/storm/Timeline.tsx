@@ -33,8 +33,8 @@ export default function Timeline({
     return {
       animation: false,
       grid: [
-        { left: 44, right: 14, top: 18, height: 52 },
-        { left: 44, right: 14, top: 98, height: 44 },
+        { left: 44, right: 14, top: 14, height: 34 },
+        { left: 44, right: 14, top: 66, height: 30 },
       ],
       xAxis: [
         { ...axis, gridIndex: 0, axisLabel: { show: false } },
@@ -56,7 +56,7 @@ export default function Timeline({
     <ReactECharts
       option={option}
       notMerge
-      style={{ height: 168, width: '100%', cursor: 'pointer' }}
+      style={{ height: 118, width: '100%', cursor: 'pointer' }}
       onEvents={{
         click: (e: { value?: unknown }) => {
           const v = Array.isArray(e.value) ? Number(e.value[0]) : NaN;

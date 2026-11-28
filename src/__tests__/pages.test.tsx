@@ -42,6 +42,11 @@ vi.mock('maplibre-gl', () => {
     }
     triggerRepaint() {}
     setTerrain() {}
+    setPadding() {}
+    cameraForBounds() { return { center: { lng: 74.33, lat: 31.46 }, zoom: 10 }; }
+    getCenter() { return { lng: 74.33, lat: 31.46 }; }
+    getPitch() { return 0; }
+    getBearing() { return 0; }
     setLayoutProperty() {}
     flyTo() {}
     getZoom() { return 10; }
@@ -108,20 +113,10 @@ afterEach(cleanup);
 
 const ROUTES: [string, string, string[]][] = [
   // path, a string that must appear, extra strings that must appear
-  ['/', 'Flood depth and warnings', ['Example storms', 'My simulations', 'Alerts', 'Severe storm (1 in 10 years)', '74 mm / 3 h', 'Raining now', 'Flooded ≥ 15 cm', 'Out of bank', 'Hazard', 'Lightning', 'Ahmed', 'Street photos', 'Riverine (Ravi) · Coming soon', 'Flash flood (rain)', "Bird's-eye flight"]],
-  ['/map', 'Terrain & 3D', ['Start animation', 'Test rain on an area', 'Make it rain', 'Draw an area', 'Basemap', 'Layers', 'GEM-15 background', '3D buildings', 'Data not supplied yet']],
-  ['/dashboard', 'Dashboard', ['146.5', '14.35', 'interpolation artifact', 'upper bound']],
-  ['/scenarios', 'Scenario Lab', ['S1 — 30 mm in 2 h', 'S3 — 90 mm in 6 h', '11.3 mm', '63.2 mm', 'Compare two scenarios']],
-  ['/river-rainfall', 'River & Rainfall', ['DEMO DATA', '219,770']],
-  ['/flood-extent', 'Flood Extent', ['489.1', '450.5', 'Two ways to read the same model result', 'The model run ends here']],
-  ['/risk', 'Hazard, Vulnerability & Risk', ['DEMO DATA', 'Method']],
-  ['/impact', 'Impact', ['Data not available', 'DEMO DATA']],
-  ['/urban-flooding', 'Urban Flooding', ['552', 'Riverine', 'curve number']],
-  ['/emergency', 'Emergency Response', ['Do not use this page in an emergency', 'DEMO-000-0000']],
-  ['/historical', 'Historical Floods', ['219,770', '250,000']],
-  ['/preparedness', 'Preparedness', ['Before a flood', 'general advice']],
-  ['/reports', 'Reports & Data', ['Layer catalogue', 'Depth']],
-  ['/methodology', 'About & Methodology', ['GEM-15', 'Depth (Max) is not a snapshot']],
+  ['/', 'Flood depth and warnings', ['Storms', 'Compare', 'Your rain', 'Alerts', 'Data', 'Severe storm (1 in 10 years)', '74 mm / 3 h', 'Raining now', 'Flooded ≥ 15 cm', 'Out of bank', 'Hazard', 'Where water collects', 'Lightning', 'Ahmed', 'Street photos', 'Riverine (Ravi) · Coming soon', 'Flash flood (rain)', "Bird's-eye flight"]],
+  // every old address now opens the one dashboard
+  ['/map', 'Flood depth and warnings', []],
+  ['/scenarios', 'Flood depth and warnings', []],
 ];
 
 describe('every route renders with real data', () => {
@@ -166,7 +161,8 @@ async function renderAt(path: string) {
 
 describe('Rain test panel', () => {
   it('asks for an area before it will run', async () => {
-    await renderAt('/map');
+    await renderAt('/');
+    fireEvent.click(screen.getByRole('tab', { name: 'Your rain' }));
     // the area is drawn by hand only — no place search
     expect(document.body.textContent).not.toContain('Find a place');
     const run = screen.getByRole('button', { name: /Make it rain/ });
@@ -175,40 +171,6 @@ describe('Rain test panel', () => {
     expect(document.body.textContent).toContain('Click on the map to add corners');
     const finish = screen.getByRole('button', { name: /Finish area/ });
     expect((finish as HTMLButtonElement).disabled).toBe(true); // fewer than 3 corners
-  });
-});
-
-describe('Scenario Lab', () => {
-  it('rejects an invalid scenario with inline errors and does not add it', async () => {
-    window.localStorage.clear();
-    await renderAt('/scenarios');
-    fireEvent.click(screen.getByRole('button', { name: 'Add scenario' }));
-    expect(document.body.textContent).toContain('Give the scenario a name.');
-    expect(document.body.textContent).toContain('Enter the rainfall total in mm.');
-    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Too much' } });
-    fireEvent.change(screen.getByLabelText('Rainfall total (mm)'), { target: { value: '900' } });
-    fireEvent.change(screen.getByLabelText('Duration (hours)'), { target: { value: '2' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add scenario' }));
-    expect(document.body.textContent).toContain('Rainfall must be between 1 and 500 mm.');
-    expect(screen.queryByText('Mine')).toBeNull();
-  });
-
-  it('adds a valid scenario, selects it as B, saves it and computes it', async () => {
-    window.localStorage.clear();
-    await renderAt('/scenarios');
-    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Test burst' } });
-    fireEvent.change(screen.getByLabelText('Rainfall total (mm)'), { target: { value: '60' } });
-    fireEvent.change(screen.getByLabelText('Duration (hours)'), { target: { value: '1' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add scenario' }));
-    const text = document.body.textContent ?? '';
-    expect(text).toContain('Added “Test burst”');
-    expect(text).toContain('B — Test burst');
-    expect(text).toContain('60.0 mm/h');
-    // 60 mm on built-up CN 90 = 35.8 mm, the published urban figure
-    expect(text).toContain('35.8 mm');
-    const stored = JSON.parse(window.localStorage.getItem('lfsa.scenarios.v1') ?? '[]');
-    expect(stored).toHaveLength(1);
-    expect(stored[0].rain_mm).toBe(60);
   });
 });
 

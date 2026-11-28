@@ -26,7 +26,7 @@ function ensurePmtiles() {
 }
 
 // outside-mask sits above everything flat (basemap, labels, water) so nothing outside Lahore District shows
-const ORDER = ['bg', 'base', 'sat', 'hill', 'natwater-fill', 'natwater-line', 'water', 'place-labels', 'outside-mask', 'roads-q', 'trees', 'buildings', 'agents', 'mly-seq', 'mly-img', 'district-line'];
+const ORDER = ['bg', 'base', 'sat', 'hill', 'natwater-fill', 'natwater-line', 'water', 'place-labels', 'outside-mask', 'roads-q', 'trees', 'buildings', 'agents', 'mly-seq', 'mly-img', 'user-fill', 'user-line', 'user-vertex', 'user-pond', 'user-pond-label', 'district-glow', 'district-halo', 'district-line'];
 function restack(m: MlMap) {
   for (const id of ORDER) if (m.getLayer(id)) m.moveLayer(id);
 }
@@ -77,6 +77,14 @@ export interface StormMapProps {
   camera: Camera | null;
   labels: MapLabel[];
   onProbe?: (lngLat: [number, number]) => string | null;
+  /** map click while drawing; return true to consume the click */
+  onMapClick?: (lng: number, lat: number) => boolean;
+  onMapDblClick?: () => void;
+  drawing?: boolean;
+  /** user-drawn rain area, its corners and the pools found after the run */
+  shapes?: FeatureCollection | null;
+  /** screen space covered by the floating panels, so the map centres in what is visible */
+  padding?: { top: number; bottom: number; left: number; right: number };
   onMap?: (m: MlMap | null) => void;
 }
 
@@ -155,7 +163,10 @@ export default function StormMap(p: StormMapProps) {
           id: 'hill', type: 'hillshade', source: 'dem',
           paint: { 'hillshade-exaggeration': 0.55, 'hillshade-shadow-color': '#3b4a5a', 'hillshade-highlight-color': '#ffffff', 'hillshade-accent-color': '#64748b' },
         },
-        { id: 'district-line', type: 'line', source: 'district', paint: { 'line-color': '#dc2626', 'line-width': 2, 'line-opacity': 0.85 } },
+        // prominent boundary: soft red glow, white halo, solid red line
+        { id: 'district-glow', type: 'line', source: 'district', paint: { 'line-color': '#ef4444', 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 10, 15, 22], 'line-opacity': 0.25, 'line-blur': 6 } },
+        { id: 'district-halo', type: 'line', source: 'district', paint: { 'line-color': '#ffffff', 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 5.5, 15, 9], 'line-opacity': 0.95 } },
+        { id: 'district-line', type: 'line', source: 'district', paint: { 'line-color': '#dc2626', 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 3, 15, 5] } },
         { id: 'place-labels', type: 'raster', source: 'labels', paint: { 'raster-opacity': 0.9 } },
         { id: 'outside-mask', type: 'fill', source: 'outside', paint: { 'fill-color': '#eef0f3', 'fill-opacity': 1 } },
       ],
@@ -172,6 +183,9 @@ export default function StormMap(p: StormMapProps) {
       maxPitch: 80,
       attributionControl: { compact: true },
       canvasContextAttributes: { preserveDrawingBuffer: true },
+      // a lighter pixel load keeps dragging smooth on ordinary laptops
+      pixelRatio: Math.min(window.devicePixelRatio || 1, 1.5),
+      fadeDuration: 0,
     });
     mapRef.current = m;
     (window as unknown as { __lfsaStormMap?: MlMap }).__lfsaStormMap = m; // for debugging in the console
@@ -194,6 +208,7 @@ export default function StormMap(p: StormMapProps) {
       live.current.onMap?.(m);
     });
     m.on('click', (e) => {
+      if (live.current.onMapClick?.(e.lngLat.lng, e.lngLat.lat)) return;
       // a street-photo point takes the click before the water probe
       if (m.getLayer('mly-img')) {
         const box: [[number, number], [number, number]] = [[e.point.x - 6, e.point.y - 6], [e.point.x + 6, e.point.y + 6]];
@@ -209,6 +224,12 @@ export default function StormMap(p: StormMapProps) {
       }
       const txt = live.current.onProbe?.([e.lngLat.lng, e.lngLat.lat]);
       if (txt) new Popup({ closeButton: true, maxWidth: '260px' }).setLngLat(e.lngLat).setHTML(txt).addTo(m);
+    });
+    m.on('dblclick', (e) => {
+      if (live.current.drawing) {
+        e.preventDefault();
+        live.current.onMapDblClick?.();
+      }
     });
     return () => {
       live.current.onMap?.(null);
@@ -247,8 +268,11 @@ export default function StormMap(p: StormMapProps) {
       m.removeLayer('water');
       m.removeSource('water');
     }
+    if (m.getSource('water')) (m.getSource('water') as unknown as { setCoordinates: (c: unknown) => void }).setCoordinates(p.coordinates);
     if (!m.getSource('water')) {
-      m.addSource('water', { type: 'canvas', canvas: p.canvas, coordinates: p.coordinates, animate: true } as never);
+      // animate:false — the texture is uploaded only when the picture changes (see below),
+      // not on every frame, so panning stays smooth
+      m.addSource('water', { type: 'canvas', canvas: p.canvas, coordinates: p.coordinates, animate: false } as never);
       m.addLayer(
         { id: 'water', type: 'raster', source: 'water', paint: { 'raster-opacity': 0.95, 'raster-resampling': 'linear', 'raster-fade-duration': 0 } },
       );
@@ -396,11 +420,47 @@ export default function StormMap(p: StormMapProps) {
     }
   }, [p.labels, ready]);
 
-  /* ---- repaint the canvas source when its pixels change ---- */
+  /* ---- upload the canvas once when its pixels change ---- */
   useEffect(() => {
     const m = mapRef.current;
-    if (m && ready) m.triggerRepaint();
+    if (!m || !ready) return;
+    const src = m.getSource('water') as unknown as { play?: () => void; pause?: () => void } | undefined;
+    if (src?.play && src.pause) {
+      src.play();
+      m.once('render', () => src.pause?.());
+    }
+    m.triggerRepaint();
   }, [p.canvasVersion, ready]);
+
+  /* ---- keep the map centred in the space the panels leave free ---- */
+  useEffect(() => {
+    const m = mapRef.current;
+    if (!m || !ready || !p.padding) return;
+    m.setPadding(p.padding);
+  }, [p.padding?.top, p.padding?.bottom, p.padding?.left, p.padding?.right, ready]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* ---- drawing a rain area ---- */
+  useEffect(() => {
+    const m = mapRef.current;
+    if (!m || !ready) return;
+    if (p.drawing) m.doubleClickZoom?.disable();
+    else m.doubleClickZoom?.enable();
+    m.getCanvas().style.cursor = p.drawing ? 'crosshair' : '';
+  }, [p.drawing, ready]);
+  useEffect(() => {
+    const m = mapRef.current;
+    if (!m || !ready) return;
+    const data = p.shapes ?? { type: 'FeatureCollection', features: [] };
+    const src = m.getSource('user') as GeoJSONSource | undefined;
+    if (src) { src.setData(data); return; }
+    m.addSource('user', { type: 'geojson', data });
+    m.addLayer({ id: 'user-fill', type: 'fill', source: 'user', filter: ['==', ['get', 'kind'], 'area'], paint: { 'fill-color': '#0ea5e9', 'fill-opacity': 0.08 } });
+    m.addLayer({ id: 'user-line', type: 'line', source: 'user', filter: ['in', ['get', 'kind'], ['literal', ['area', 'path']]], paint: { 'line-color': '#0369a1', 'line-width': 2.5, 'line-dasharray': [2, 1] } });
+    m.addLayer({ id: 'user-vertex', type: 'circle', source: 'user', filter: ['==', ['get', 'kind'], 'vertex'], paint: { 'circle-radius': 5, 'circle-color': '#ffffff', 'circle-stroke-color': '#0369a1', 'circle-stroke-width': 2 } });
+    m.addLayer({ id: 'user-pond', type: 'circle', source: 'user', filter: ['==', ['get', 'kind'], 'pond'], paint: { 'circle-radius': 11, 'circle-color': '#1e3a8a', 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2 } });
+    m.addLayer({ id: 'user-pond-label', type: 'symbol', source: 'user', filter: ['==', ['get', 'kind'], 'pond'], layout: { 'text-field': ['to-string', ['get', 'rank']], 'text-size': 12, 'text-font': ['Open Sans Bold'], 'text-allow-overlap': true }, paint: { 'text-color': '#ffffff' } });
+    restack(m);
+  }, [p.shapes, ready]);
 
   return <div ref={el} className="absolute inset-0" />;
 }
