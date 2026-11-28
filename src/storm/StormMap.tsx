@@ -35,11 +35,13 @@ function restack(m: MlMap) {
 const ROOFS = ['#d9713c', '#4f7fb8', '#6a9e6f', '#e6e1d8', '#c4553f'];
 
 const BASE = {
-  light: ['https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}'],
+  // Google-Maps-like street map (colour roads, parks, water, names). Google's own map tiles
+  // can't be used in a website without a Google Maps API key, so this is Esri's key-free equivalent.
+  light: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'],
   satellite: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
 };
 const BASE_ATTR = {
-  light: 'Esri, HERE, Garmin, © OpenStreetMap contributors',
+  light: 'Esri, HERE, Garmin, USGS, NGA, © OpenStreetMap contributors',
   satellite: 'Esri, Maxar, Earthstar Geographics',
 };
 
@@ -147,7 +149,7 @@ export default function StormMap(p: StormMapProps) {
       version: 8,
       glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
       sources: {
-        base: { type: 'raster', tiles: [...BASE.light], tileSize: 256, maxzoom: 16, attribution: BASE_ATTR.light },
+        base: { type: 'raster', tiles: [...BASE.light], tileSize: 256, maxzoom: 18, attribution: BASE_ATTR.light },
         sat: { type: 'raster', tiles: [...BASE.satellite], tileSize: 256, maxzoom: 19, attribution: BASE_ATTR.satellite },
         dem: dem,
         demT: dem,
@@ -157,7 +159,7 @@ export default function StormMap(p: StormMapProps) {
       },
       layers: [
         { id: 'bg', type: 'background', paint: { 'background-color': '#e9ecef' } },
-        { id: 'base', type: 'raster', source: 'base', paint: { 'raster-saturation': -0.25 } },
+        { id: 'base', type: 'raster', source: 'base', paint: {} },
         { id: 'sat', type: 'raster', source: 'sat', layout: { visibility: 'none' }, paint: { 'raster-saturation': -0.1 } },
         {
           id: 'hill', type: 'hillshade', source: 'dem',
@@ -167,7 +169,7 @@ export default function StormMap(p: StormMapProps) {
         { id: 'district-glow', type: 'line', source: 'district', paint: { 'line-color': '#ef4444', 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 10, 15, 22], 'line-opacity': 0.25, 'line-blur': 6 } },
         { id: 'district-halo', type: 'line', source: 'district', paint: { 'line-color': '#ffffff', 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 5.5, 15, 9], 'line-opacity': 0.95 } },
         { id: 'district-line', type: 'line', source: 'district', paint: { 'line-color': '#dc2626', 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 3, 15, 5] } },
-        { id: 'place-labels', type: 'raster', source: 'labels', paint: { 'raster-opacity': 0.9 } },
+        { id: 'place-labels', type: 'raster', source: 'labels', layout: { visibility: 'none' }, paint: { 'raster-opacity': 0.9 } },
         { id: 'outside-mask', type: 'fill', source: 'outside', paint: { 'fill-color': '#eef0f3', 'fill-opacity': 1 } },
       ],
     };
@@ -244,6 +246,7 @@ export default function StormMap(p: StormMapProps) {
     if (!m || !ready) return;
     m.setLayoutProperty('base', 'visibility', p.satellite ? 'none' : 'visible');
     m.setLayoutProperty('sat', 'visibility', p.satellite ? 'visible' : 'none');
+    m.setLayoutProperty('place-labels', 'visibility', p.satellite ? 'visible' : 'none');
   }, [p.satellite, ready]);
 
   /* ---- ground + 3D ---- */
