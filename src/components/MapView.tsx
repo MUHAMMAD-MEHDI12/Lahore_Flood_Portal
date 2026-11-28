@@ -349,7 +349,11 @@ export default function MapView({
         const wall = extras.get('wall');
         if (wall && P.terrain3d) {
           if (!m.getSource('src-district-wall')) m.addSource('src-district-wall', { type: 'geojson', data: wall });
-          add({ id: 'district-wall', type: 'fill-extrusion', source: 'src-district-wall', paint: { 'fill-extrusion-color': red, 'fill-extrusion-height': ['coalesce', ['get', 'height_m'], 300] as never, 'fill-extrusion-base': 0, 'fill-extrusion-opacity': 0.55 * op, 'fill-extrusion-vertical-gradient': true } });
+          // The wall is a visual cue, not a terrain feature: it scales with the 3D
+          // exaggeration so it reads as a rim at district scale (~60 km across).
+          const wallH = Math.max(400, 80 * P.exaggeration);
+          add({ id: 'district-wall', type: 'fill-extrusion', source: 'src-district-wall', paint: { 'fill-extrusion-color': red, 'fill-extrusion-height': wallH, 'fill-extrusion-base': 0, 'fill-extrusion-opacity': 0.6 * op, 'fill-extrusion-vertical-gradient': true } });
+          m.setPaintProperty('district-wall', 'fill-extrusion-height', wallH);
         } else {
           rm('district-wall');
         }
@@ -424,7 +428,7 @@ export default function MapView({
         set('district-line', 'line-opacity', op);
         set('district-glow', 'line-opacity', 0.45 * op);
         set('district-mask', 'fill-opacity', 0.32 * op);
-        set('district-wall', 'fill-extrusion-opacity', 0.55 * op);
+        set('district-wall', 'fill-extrusion-opacity', 0.6 * op);
       }
     }
 

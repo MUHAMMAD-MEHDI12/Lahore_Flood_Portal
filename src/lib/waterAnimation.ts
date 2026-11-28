@@ -31,10 +31,13 @@ export interface AnimMeta {
 const BASE = 'data/animation/s1/';
 
 /** Colour ramp for animated water: [depth in cm, r, g, b, alpha 0-1]. */
+// Starts at 3 cm (0.1 ft), the 'flooded' threshold used everywhere else: below it,
+// rain-on-grid leaves a film of a few millimetres over the whole district, and
+// drawing that would paint the entire map blue instead of showing where water collects.
 export const WATER_RAMP: [number, number, number, number, number][] = [
-  [1, 191, 232, 255, 0.28],
-  [3, 143, 211, 254, 0.42],
-  [15, 56, 189, 248, 0.6],
+  [3, 186, 230, 253, 0.38],
+  [6, 125, 211, 252, 0.52],
+  [15, 56, 189, 248, 0.64],
   [30, 14, 165, 233, 0.72],
   [60, 3, 105, 161, 0.82],
   [120, 12, 74, 110, 0.9],

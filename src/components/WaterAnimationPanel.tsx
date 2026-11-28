@@ -139,7 +139,7 @@ export default function WaterAnimationPanel({
         </span>
       </div>
 
-      <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="mt-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
         {[
           ['Rain so far', `${nf(s.rainSoFar, 1)} mm`, 'of 30 mm'],
           ['Deeper than 0.1 ft', `${nf(s.wet01, 0)} km²`, 'flooded area'],
@@ -159,13 +159,13 @@ export default function WaterAnimationPanel({
           height={170}
           ariaLabel="Flooded area deeper than 0.1 and 1 foot over the two hours of rain, with the current time marked"
           option={{
-            grid: { left: 44, right: 10, top: 24, bottom: 26 },
-            legend: { top: 0, itemWidth: 12, itemHeight: 6, textStyle: { fontSize: 10 } },
+            grid: { left: 40, right: 12, top: 30, bottom: 26 },
+            legend: { top: 0, right: 0, data: ['> 0.1 ft (km²)', '> 1 ft (km²)'], itemWidth: 12, itemHeight: 6, textStyle: { fontSize: 10 } },
             xAxis: { type: 'value', min: 0, max: total, interval: 30, axisLabel: { formatter: (v: number) => `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}` } },
-            yAxis: { type: 'value', name: 'km²', nameTextStyle: { fontSize: 10 } },
+            yAxis: { type: 'value' },
             series: [
-              { name: '> 0.1 ft', type: 'line', showSymbol: false, data: meta.frames.map((f) => [f.minute, f.wet_area_km2['gt_0.1ft']]), lineStyle: { color: '#0ea5e9', width: 2 }, itemStyle: { color: '#0ea5e9' }, areaStyle: { color: 'rgba(14,165,233,0.08)' } },
-              { name: '> 1 ft', type: 'line', showSymbol: false, data: meta.frames.map((f) => [f.minute, f.wet_area_km2.gt_1ft]), lineStyle: { color: '#0c4a6e', width: 2, type: 'dashed' }, itemStyle: { color: '#0c4a6e' } },
+              { name: '> 0.1 ft (km²)', type: 'line', showSymbol: false, data: meta.frames.map((f) => [f.minute, f.wet_area_km2['gt_0.1ft']]), lineStyle: { color: '#0ea5e9', width: 2 }, itemStyle: { color: '#0ea5e9' }, areaStyle: { color: 'rgba(14,165,233,0.08)' } },
+              { name: '> 1 ft (km²)', type: 'line', showSymbol: false, data: meta.frames.map((f) => [f.minute, f.wet_area_km2.gt_1ft]), lineStyle: { color: '#0c4a6e', width: 2, type: 'dashed' }, itemStyle: { color: '#0c4a6e' } },
               { name: 'now', type: 'line', data: [], markLine: { silent: true, symbol: 'none', data: [{ xAxis: Math.round(anim.minute) }], lineStyle: { color: '#dc2626', width: 1.5 }, label: { formatter: 'now', fontSize: 10, color: '#dc2626' } } },
             ],
           }}
@@ -178,7 +178,7 @@ export default function WaterAnimationPanel({
             aria-hidden="true"
           />
           <div className="mt-0.5 flex justify-between text-[10px] tabular-nums text-slate-600">
-            <span>1 cm</span>
+            <span>3 cm (0.1 ft)</span>
             <span>15 cm</span>
             <span>60 cm</span>
             <span>3 m</span>

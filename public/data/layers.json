@@ -29,7 +29,7 @@
       "defaultOn": true,
       "wallPath": "data/boundary/lahore_wall.geojson",
       "maskPath": "data/boundary/lahore_mask.geojson",
-      "note": "Drawn in red with a glow, a 300 m wall in 3D view, and the area outside dimmed."
+      "note": "Drawn in red with a glow and the area outside dimmed. In 3D view a red wall rises along it; its height (80 m per unit of exaggeration) is a visual cue, not a terrain feature."
     },
     {
       "id": "model_area",
