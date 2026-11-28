@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Map as MlMap, Marker, Popup, addProtocol, type RasterTileSource, type StyleSpecification, type GeoJSONSource } from 'maplibre-gl';
+import { Map as MlMap, Marker, Popup, addProtocol, type StyleSpecification, type GeoJSONSource } from 'maplibre-gl';
 import { Protocol } from 'pmtiles';
 import type { FeatureCollection } from 'geojson';
 import { asset } from '../lib/data';
@@ -12,7 +12,7 @@ function ensurePmtiles() {
   pmtilesReady = true;
 }
 
-const ORDER = ['bg', 'base', 'hill', 'natwater-fill', 'natwater-line', 'water', 'roads-q', 'trees', 'buildings', 'agents', 'district-line', 'place-labels'];
+const ORDER = ['bg', 'base', 'sat', 'hill', 'natwater-fill', 'natwater-line', 'water', 'roads-q', 'trees', 'buildings', 'agents', 'district-line', 'place-labels'];
 function restack(m: MlMap) {
   for (const id of ORDER) if (m.getLayer(id)) m.moveLayer(id);
 }
@@ -89,7 +89,8 @@ export default function StormMap(p: StormMapProps) {
       version: 8,
       glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
       sources: {
-        base: { type: 'raster', tiles: [...BASE.light], tileSize: 256, maxzoom: 18, attribution: BASE_ATTR.light },
+        base: { type: 'raster', tiles: [...BASE.light], tileSize: 256, maxzoom: 16, attribution: BASE_ATTR.light },
+        sat: { type: 'raster', tiles: [...BASE.satellite], tileSize: 256, maxzoom: 19, attribution: BASE_ATTR.satellite },
         dem: dem,
         demT: dem,
         district: { type: 'geojson', data: asset('data/boundary/lahore_district.geojson') },
@@ -98,6 +99,7 @@ export default function StormMap(p: StormMapProps) {
       layers: [
         { id: 'bg', type: 'background', paint: { 'background-color': '#e9ecef' } },
         { id: 'base', type: 'raster', source: 'base', paint: { 'raster-saturation': -0.25 } },
+        { id: 'sat', type: 'raster', source: 'sat', layout: { visibility: 'none' }, paint: { 'raster-saturation': -0.1 } },
         {
           id: 'hill', type: 'hillshade', source: 'dem',
           paint: { 'hillshade-exaggeration': 0.55, 'hillshade-shadow-color': '#3b4a5a', 'hillshade-highlight-color': '#ffffff', 'hillshade-accent-color': '#64748b' },
@@ -137,9 +139,8 @@ export default function StormMap(p: StormMapProps) {
   useEffect(() => {
     const m = mapRef.current;
     if (!m || !ready) return;
-    const src = m.getSource('base') as RasterTileSource | undefined;
-    src?.setTiles(p.satellite ? [...BASE.satellite] : [...BASE.light]);
-    m.setPaintProperty('base', 'raster-saturation', p.satellite ? -0.1 : -0.25);
+    m.setLayoutProperty('base', 'visibility', p.satellite ? 'none' : 'visible');
+    m.setLayoutProperty('sat', 'visibility', p.satellite ? 'visible' : 'none');
   }, [p.satellite, ready]);
 
   /* ---- ground + 3D ---- */
