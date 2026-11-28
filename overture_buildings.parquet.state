@@ -1,0 +1,14 @@
+{
+  "last_release": "2026-11-18.0",
+  "last_run": "2026-11-28T16:33:23.156225+00:00",
+  "theme": "buildings",
+  "type": "building",
+  "bbox": {
+    "xmin": 73.96,
+    "ymin": 31.17,
+    "xmax": 74.69,
+    "ymax": 31.75
+  },
+  "backend": "geoparquet",
+  "output": "/home/runner/work/Lahore_Flood_Portal/Lahore_Flood_Portal/raw/overture_buildings.parquet"
+}

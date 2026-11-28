@@ -1,0 +1,108 @@
+{
+  "fetched_utc": "2026-11-28T16:32:50.084568Z",
+  "bbox_wsen": [
+    73.96,
+    31.17,
+    74.69,
+    31.75
+  ],
+  "sources": {
+    "osm_water": {
+      "status": "ok",
+      "url": "https://download.geofabrik.de/asia/pakistan-latest.osm.pbf",
+      "osm_timestamp": "2026-11-27T21:21:21Z",
+      "features": 929,
+      "license": "ODbL 1.0, (c) OpenStreetMap contributors"
+    },
+    "osm_roads": {
+      "status": "ok",
+      "url": "https://download.geofabrik.de/asia/pakistan-latest.osm.pbf",
+      "osm_timestamp": "2026-11-27T21:21:21Z",
+      "features": 124473,
+      "license": "ODbL 1.0, (c) OpenStreetMap contributors"
+    },
+    "osm_crossings": {
+      "status": "ok",
+      "url": "https://download.geofabrik.de/asia/pakistan-latest.osm.pbf",
+      "osm_timestamp": "2026-11-27T21:21:21Z",
+      "features": 2438,
+      "license": "ODbL 1.0, (c) OpenStreetMap contributors"
+    },
+    "osm_green": {
+      "status": "ok",
+      "url": "https://download.geofabrik.de/asia/pakistan-latest.osm.pbf",
+      "osm_timestamp": "2026-11-27T21:21:21Z",
+      "features": 9642,
+      "license": "ODbL 1.0, (c) OpenStreetMap contributors"
+    },
+    "osm_admin": {
+      "status": "ok",
+      "url": "https://download.geofabrik.de/asia/pakistan-latest.osm.pbf",
+      "osm_timestamp": "2026-11-27T21:21:21Z",
+      "features": 58,
+      "license": "ODbL 1.0, (c) OpenStreetMap contributors"
+    },
+    "osm_places": {
+      "status": "ok",
+      "url": "https://download.geofabrik.de/asia/pakistan-latest.osm.pbf",
+      "osm_timestamp": "2026-11-27T21:21:21Z",
+      "features": 1269,
+      "license": "ODbL 1.0, (c) OpenStreetMap contributors"
+    },
+    "overture_buildings": {
+      "status": "ok",
+      "license": "ODbL / CDLA-Permissive-2.0 (per feature sources)",
+      "count": 1727643,
+      "with_height": 1882,
+      "with_floors": 14481,
+      "footprint_km2": 222.67,
+      "height_p50_m": 7.0,
+      "height_p90_m": 10.0,
+      "by_dataset": [
+        {
+          "dataset": "Google Open Buildings",
+          "count": 936286,
+          "with_height": 0
+        },
+        {
+          "dataset": "Microsoft ML Buildings",
+          "count": 760806,
+          "with_height": 0
+        },
+        {
+          "dataset": "OpenStreetMap",
+          "count": 30551,
+          "with_height": 1882
+        }
+      ]
+    },
+    "worldpop_2020": {
+      "status": "ok",
+      "url": "https://data.worldpop.org/GIS/Population/Global_2000_2020_Constrained/2020/BSGM/PAK/pak_ppp_2020_constrained.tif",
+      "license": "CC BY 4.0, WorldPop (www.worldpop.org), 2020 constrained, BSGM",
+      "shape": [
+        696,
+        876
+      ]
+    },
+    "worldcover_2021": {
+      "status": "ok",
+      "url": "/vsicurl/https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N30E072_Map.tif",
+      "license": "CC BY 4.0, ESA WorldCover project 2021",
+      "shape": [
+        6960,
+        8760
+      ]
+    },
+    "hdx_cod_ab_pak": {
+      "status": "ok",
+      "files": [
+        "hdx_pak_admin_boundaries.gdb.zip",
+        "hdx_pak_admin_boundaries.shp.zip",
+        "hdx_pak_admin_boundaries.geojson.zip"
+      ],
+      "license": "Creative Commons Attribution for Intergovernmental Organisations (CC BY-IGO)",
+      "dataset_date": "[2022-09-09T00:00:00 TO 2024-09-27T23:59:59]"
+    }
+  }
+}
