@@ -26,16 +26,17 @@ function ensurePmtiles() {
 }
 
 // outside-mask sits above everything flat (basemap, labels, water) so nothing outside Lahore District shows
-const ORDER = ['bg', 'base', 'sat', 'hill', 'parks', 'roads-case', 'roads-line', 'buildings-flat', 'natwater-fill', 'natwater-line', 'water', 'place-labels', 'outside-mask', 'roads-q', 'trees', 'tree-trunks', 'buildings', 'roofs', 'agents', 'mly-seq', 'mly-img', 'user-fill', 'user-line', 'user-vertex', 'user-pond', 'user-pond-label', 'district-glow', 'district-halo', 'district-line'];
+const ORDER = ['bg', 'base', 'sat', 'hill', 'greens', 'parks', 'roads-case', 'roads-line', 'buildings-flat', 'natwater-fill', 'natwater-line', 'water', 'place-labels', 'outside-mask', 'roads-q', 'trees', 'tree-trunks', 'buildings', 'roofs', 'agents', 'mly-seq', 'mly-img', 'user-fill', 'user-line', 'user-vertex', 'user-pond', 'user-pond-label', 'district-glow', 'district-halo', 'district-line'];
 function restack(m: MlMap) {
   for (const id of ORDER) if (m.getLayer(id)) m.moveLayer(id);
 }
 
 /** roof colours: decoration only (Kina-style mixed roofs), not a data value */
 // Display palette (decoration only, no data meaning): sandy/cream walls, grey-purple roofs
-const WALLS = ['#eadcbf', '#e0cfae', '#f1e6cf', '#e5d4b4', '#dccaa8'];
-const ROOFS = ['#a8a2b8', '#b7b0c4', '#9d97ad', '#c2bccb', '#aea7bb'];
-const GREENS = ['#5ea83c', '#6db947', '#4f9933', '#7cc352'];
+// varied, soft city colours: cream, terracotta, blue-grey, sand-yellow, lilac (walls) with matching roofs
+const WALLS = ['#f1e4cb', '#d99a74', '#a9bccd', '#e9cd86', '#cdbddb'];
+const ROOFS = ['#b7aebf', '#a8614a', '#6f8296', '#b99a52', '#8f80a3'];
+const GREENS = ['#7cc35a', '#8fd16b', '#6db64c', '#9ad877'];
 
 const BASE = {
   // Google-Maps-like street map (colour roads, parks, water, names). Google's own map tiles
@@ -257,7 +258,7 @@ export default function StormMap(p: StormMapProps) {
     // the street map carries its own names; the other two get the transparent name layer
     m.setLayoutProperty('place-labels', 'visibility', p.basemap === 'street' ? 'none' : 'visible');
     const styled = p.basemap === 'styled' ? 'visible' : 'none';
-    for (const id of ['parks', 'roads-case', 'roads-line']) if (m.getLayer(id)) m.setLayoutProperty(id, 'visibility', styled);
+    for (const id of ['greens', 'parks', 'roads-case', 'roads-line']) if (m.getLayer(id)) m.setLayoutProperty(id, 'visibility', styled);
     // soft late-morning sun from the south-west for the 3D city
     m.setLight({ anchor: 'map', color: '#fff3df', intensity: 0.42, position: [1.4, 215, 38] } as never);
   }, [p.basemap, ready]);
@@ -381,10 +382,14 @@ export default function StormMap(p: StormMapProps) {
       }
       if (!m.getSource('parks') && (await exists('data/storm_layers/3d/parks.pmtiles')) && !cancelled) {
         m.addSource('parks', { type: 'vector', url: `pmtiles://${root}data/storm_layers/3d/parks.pmtiles`, attribution: 'Parks: OpenStreetMap' });
-        m.addLayer({ id: 'parks', type: 'fill', source: 'parks', 'source-layer': 'parks', paint: { 'fill-color': '#a8d68a', 'fill-opacity': 0.9 } });
+        m.addLayer({ id: 'parks', type: 'fill', source: 'parks', 'source-layer': 'parks', paint: { 'fill-color': '#bfe39a', 'fill-opacity': 0.9 } });
+      }
+      if (!m.getSource('greens') && (await exists('data/storm_layers/3d/greens.pmtiles')) && !cancelled) {
+        m.addSource('greens', { type: 'vector', url: `pmtiles://${root}data/storm_layers/3d/greens.pmtiles`, attribution: 'Green cover: ESA WorldCover 2021' });
+        m.addLayer({ id: 'greens', type: 'fill', source: 'greens', 'source-layer': 'greens', paint: { 'fill-color': '#d3ebb5', 'fill-opacity': 0.9 } });
       }
       const styled = live.current.basemap === 'styled' ? 'visible' : 'none';
-      for (const id of ['parks', 'roads-case', 'roads-line']) if (m.getLayer(id)) m.setLayoutProperty(id, 'visibility', styled);
+      for (const id of ['greens', 'parks', 'roads-case', 'roads-line']) if (m.getLayer(id)) m.setLayoutProperty(id, 'visibility', styled);
       if (m.getLayer('roofs')) m.setLayoutProperty('roofs', 'visibility', live.current.lowPower ? 'none' : 'visible');
       if (m.getLayer('tree-trunks')) m.setLayoutProperty('tree-trunks', 'visibility', live.current.lowPower ? 'none' : 'visible');
       for (const id of ['buildings', 'buildings-flat', 'trees']) if (m.getLayer(id)) m.setLayoutProperty(id, 'visibility', live.current.buildings ? 'visible' : 'none');
