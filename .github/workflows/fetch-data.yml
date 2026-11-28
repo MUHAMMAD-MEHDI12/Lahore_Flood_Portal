@@ -1,20 +1,21 @@
 name: Fetch open source data (run by hand)
 
-# Downloads the open datasets the city-wide storm view needs and keeps them
-# as a workflow artifact. Nothing here is published to the site directly:
-# scripts/preprocessing turns these raw files into the small layers the
-# portal loads, so every published number can be traced back to this run.
+# Downloads the open datasets the city-wide storm view needs, cuts them to the
+# Lahore model area and commits them to the `data-raw` branch. Nothing here is
+# published to the site directly: scripts/preprocessing turns these files into
+# the small layers the portal loads, so every published number can be traced
+# back to this run (see manifest.json on that branch).
 
 on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   fetch:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     env:
       BBOX: "73.96,31.17,74.69,31.75"   # Lahore model area (district + 3 km)
     steps:
@@ -22,11 +23,22 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install overturemaps rasterio requests pyarrow
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
+      - run: pip install overturemaps rasterio requests pyarrow duckdb
       - name: Fetch
         run: python scripts/preprocessing/fetch_open_data.py raw
-      - uses: actions/upload-artifact@v4
-        with:
-          name: raw-open-data
-          path: raw
-          retention-days: 30
+      - name: Summarise buildings
+        run: python scripts/preprocessing/pack_buildings.py raw
+      - name: Commit to the data-raw branch
+        run: |
+          cd raw
+          rm -f overture_buildings.parquet
+          # GitHub refuses files over 100 MB: split anything larger
+          for f in $(find . -type f -size +90M); do split -b 90M -d "$f" "$f.part"; rm "$f"; done
+          ls -la
+          git init -q -b data-raw
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "Open data fetched $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data-raw

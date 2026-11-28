@@ -28,36 +28,39 @@ def note(key, **kw):
     print(key, kw.get("status"), kw.get("error", ""), flush=True)
 
 
-OVERPASS = ["https://overpass-api.de/api/interpreter",
-            "https://overpass.kumi.systems/api/interpreter",
-            "https://overpass.private.coffee/api/interpreter"]
-bb = f"({S},{W},{N},{E})"
-QUERIES = {
-    "osm_roads": f'[out:json][timeout:600];way["highway"]{bb};out geom tags;',
-    "osm_water": f'[out:json][timeout:600];(way["waterway"]{bb};way["natural"="water"]{bb};relation["natural"="water"]{bb};);out geom tags;',
-    "osm_crossings": f'[out:json][timeout:600];(way["bridge"]["highway"]{bb};way["man_made"="bridge"]{bb};node["ford"]{bb};way["ford"]{bb};node["highway"="ford"]{bb};way["tunnel"="culvert"]{bb};);out geom tags;',
-    "osm_trees": f'[out:json][timeout:600];(node["natural"="tree"]{bb};way["natural"="wood"]{bb};way["landuse"="forest"]{bb};way["leisure"="park"]{bb};);out geom tags;',
-    "osm_admin": f'[out:json][timeout:900];relation["boundary"="administrative"]["admin_level"~"^(5|6|7|8|9|10)$"]{bb};out geom tags;',
-    "osm_places": f'[out:json][timeout:300];node["place"~"suburb|neighbourhood|quarter|town|village|city"]{bb};out tags;',
+# OpenStreetMap: the Geofabrik Pakistan extract, cut to the bbox with osmium.
+# (Overpass mirrors rate-limit CI runners; the extract is one plain download.)
+PBF = "https://download.geofabrik.de/asia/pakistan-latest.osm.pbf"
+OSM_FILTERS = {
+    "osm_water": ["w/waterway", "nwr/natural=water", "w/landuse=reservoir,basin"],
+    "osm_roads": ["w/highway"],
+    "osm_crossings": ["w/bridge", "w/man_made=bridge", "nw/ford", "n/highway=ford", "w/tunnel=culvert"],
+    "osm_green": ["n/natural=tree", "w/natural=tree_row", "wr/natural=wood", "wr/landuse=forest", "wr/leisure=park"],
+    "osm_admin": ["r/boundary=administrative"],
+    "osm_places": ["n/place"],
 }
-for key, q in QUERIES.items():
-    err = None
-    for url in OVERPASS:
+try:
+    with requests.get(PBF, stream=True, timeout=1800) as d:
+        d.raise_for_status()
+        with open("pak.osm.pbf", "wb") as f:
+            for c in d.iter_content(1 << 22):
+                f.write(c)
+    subprocess.run(["osmium", "extract", "-b", f"{W},{S},{E},{N}", "--strategy=smart",
+                    "pak.osm.pbf", "-o", "lahore.osm.pbf", "--overwrite"], check=True)
+    ts = subprocess.run(["osmium", "fileinfo", "-g", "header.option.osmosis_replication_timestamp", "pak.osm.pbf"],
+                        capture_output=True, text=True).stdout.strip()
+    for key, flt in OSM_FILTERS.items():
         try:
-            r = requests.post(url, data={"data": q}, timeout=900)
-            r.raise_for_status()
-            js = r.json()
-            with open(f"{OUT}/{key}.json", "w") as f:
-                json.dump(js, f)
-            note(key, status="ok", url=url, elements=len(js.get("elements", [])),
+            subprocess.run(["osmium", "tags-filter", "lahore.osm.pbf", *flt, "-o", f"{key}.osm.pbf", "--overwrite"], check=True)
+            subprocess.run(["osmium", "export", f"{key}.osm.pbf", "-f", "geojsonseq", "-a", "type,id",
+                            "-o", f"{OUT}/{key}.geojsonseq", "--overwrite"], check=True)
+            n = sum(1 for _ in open(f"{OUT}/{key}.geojsonseq"))
+            note(key, status="ok", url=PBF, osm_timestamp=ts, features=n,
                  license="ODbL 1.0, (c) OpenStreetMap contributors")
-            err = None
-            break
-        except Exception as e:  # try the next mirror
-            err = str(e)[:300]
-            time.sleep(20)
-    if err:
-        note(key, status="failed", error=err)
+        except Exception as e:
+            note(key, status="failed", error=str(e)[:300])
+except Exception as e:
+    note("osm", status="failed", url=PBF, error=str(e)[:300])
 
 # Overture buildings (includes Google/Microsoft footprints; height when known)
 try:
@@ -91,10 +94,17 @@ try:
             note(key, status="failed", url=url, error=str(e)[:300])
             return False
 
-    for u in ["https://data.worldpop.org/GIS/Population/Global_2000_2020_Constrained/2020/BSGM/PAK/pak_ppp_2020_constrained.tif",
-              "https://data.worldpop.org/GIS/Population/Global_2000_2020_Constrained/2020/maxar_v1/PAK/pak_ppp_2020_UNadj_constrained.tif"]:
-        if clip("/vsicurl/" + u, f"{OUT}/worldpop_2020.tif", "worldpop_2020", "CC BY 4.0, WorldPop (www.worldpop.org)"):
-            break
+    wp = "https://data.worldpop.org/GIS/Population/Global_2000_2020_Constrained/2020/BSGM/PAK/pak_ppp_2020_constrained.tif"
+    try:
+        with requests.get(wp, stream=True, timeout=1800) as d:
+            d.raise_for_status()
+            with open("wp.tif", "wb") as f:
+                for c in d.iter_content(1 << 22):
+                    f.write(c)
+        clip("wp.tif", f"{OUT}/worldpop_2020.tif", "worldpop_2020", "CC BY 4.0, WorldPop (www.worldpop.org), 2020 constrained, BSGM")
+        manifest["sources"]["worldpop_2020"]["url"] = wp
+    except Exception as e:
+        note("worldpop_2020", status="failed", url=wp, error=str(e)[:300])
     clip("/vsicurl/https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N30E072_Map.tif",
          f"{OUT}/worldcover_2021.tif", "worldcover_2021", "CC BY 4.0, ESA WorldCover project 2021")
 except Exception as e:

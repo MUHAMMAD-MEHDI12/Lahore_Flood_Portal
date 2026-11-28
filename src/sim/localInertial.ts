@@ -46,6 +46,16 @@ export interface SimInput {
   maxDt?: number;
   /** slope used for free outflow across the domain edge */
   edgeSlope?: number;
+  /** optional time-varying storm: rain depth (mm) in each interval of `hyetoIntervalSec`.
+   *  When given it replaces the uniform rainMm/rainSeconds. */
+  hyetoMm?: number[];
+  hyetoIntervalSec?: number;
+  /** optional per-cell multiplier on the storm depth (spatially varying storm) */
+  rainWeight?: Float32Array;
+  /** optional per-cell SCS curve number (0 = no losses on that cell); overrides `cn` */
+  cnGrid?: Uint8Array;
+  /** optional per-cell Manning's n; overrides `manning` */
+  manningGrid?: Float32Array;
 }
 
 export interface SimStats {
@@ -81,7 +91,10 @@ export class LocalInertial {
   /** y-face fluxes: (ny+1) rows of nx */
   readonly qy: Float32Array;
   t = 0;
-  private readonly inp: Required<SimInput>;
+  private readonly inp: SimInput & { alpha: number; maxDt: number; edgeSlope: number };
+  /** storm end, seconds */
+  readonly stormEnd: number;
+  private readonly cum: Float64Array | null; // cumulative storm depth (mm) at each interval boundary
   private readonly out: Float32Array; // per-cell outgoing volume this step, for the limiter
   private rainVol = 0;
   private effVol = 0;
@@ -100,6 +113,14 @@ export class LocalInertial {
 
   constructor(input: SimInput) {
     this.inp = { alpha: 0.7, maxDt: 10, edgeSlope: 0.001, ...input };
+    if (input.hyetoMm && input.hyetoIntervalSec) {
+      this.cum = new Float64Array(input.hyetoMm.length + 1);
+      for (let i = 0; i < input.hyetoMm.length; i++) this.cum[i + 1] = this.cum[i] + input.hyetoMm[i];
+      this.stormEnd = input.hyetoMm.length * input.hyetoIntervalSec;
+    } else {
+      this.cum = null;
+      this.stormEnd = input.rainSeconds;
+    }
     const { nx, ny } = input;
     this.nx = nx;
     this.ny = ny;
@@ -126,13 +147,34 @@ export class LocalInertial {
     this.bi0 = i0; this.bi1 = i1; this.bj0 = j0; this.bj1 = j1;
   }
 
-  /** depth of rain that becomes runoff on a rained-on cell between t0 and t1 (metres) */
-  private rainDepth(t0: number, t1: number): { gross: number; net: number } {
-    const { rainMm, rainSeconds, cn } = this.inp;
-    if (t0 >= rainSeconds) return { gross: 0, net: 0 };
-    const rate = rainMm / rainSeconds; // mm/s
-    const p0 = rate * Math.min(t0, rainSeconds);
-    const p1 = rate * Math.min(t1, rainSeconds);
+  /** cumulative storm depth (mm, before any per-cell weight) at time t */
+  cumRainMm(t: number): number {
+    if (t <= 0) return 0;
+    if (this.cum) {
+      const iv = this.inp.hyetoIntervalSec!;
+      const n = this.cum.length - 1;
+      if (t >= n * iv) return this.cum[n];
+      const i = Math.floor(t / iv);
+      return this.cum[i] + (this.cum[i + 1] - this.cum[i]) * (t / iv - i);
+    }
+    const { rainMm, rainSeconds } = this.inp;
+    return (rainMm * Math.min(t, rainSeconds)) / rainSeconds;
+  }
+
+  /** rain intensity (mm/h, before per-cell weight) at time t */
+  rainRateMmH(t: number): number {
+    if (t >= this.stormEnd || t < 0) return 0;
+    if (this.cum) {
+      const iv = this.inp.hyetoIntervalSec!;
+      const i = Math.floor(t / iv);
+      return ((this.cum[i + 1] - this.cum[i]) / iv) * 3600;
+    }
+    return (this.inp.rainMm / this.inp.rainSeconds) * 3600;
+  }
+
+  /** depth of rain that becomes runoff on a rained-on cell between t0 and t1 (metres), uniform case */
+  private rainDepth(p0: number, p1: number): { gross: number; net: number } {
+    const { cn } = this.inp;
     const gross = (p1 - p0) / 1000;
     const net = cn === null ? gross : (scsQ(p1, cn) - scsQ(p0, cn)) / 1000;
     return { gross, net };
@@ -151,8 +193,17 @@ export class LocalInertial {
   step(limit = Infinity): number {
     const { nx, ny, dx, z, h, qx, qy, out, wall } = this;
     const n2 = this.inp.manning * this.inp.manning;
+    const mg = this.inp.manningGrid;
     let dt = Math.min(this.chooseDt(), limit);
-    if (this.t < this.inp.rainSeconds) dt = Math.min(dt, this.inp.rainSeconds - this.t);
+    if (this.t < this.stormEnd) {
+      dt = Math.min(dt, this.stormEnd - this.t);
+      if (this.cum) {
+        // never straddle a hyetograph interval boundary by much: keeps the rain rate exact
+        const iv = this.inp.hyetoIntervalSec!;
+        const next = (Math.floor(this.t / iv + 1e-9) + 1) * iv;
+        if (next - this.t > 1e-6) dt = Math.min(dt, next - this.t);
+      }
+    }
     dt = Math.max(dt, 1e-3);
     const gdt = G * dt;
     const se = Math.sqrt(this.inp.edgeSlope);
@@ -169,7 +220,8 @@ export class LocalInertial {
       const hf = Math.max(ea, eb) - Math.max(z[a], z[b]);
       if (hf <= 1e-4) return 0;
       const s = (eb - ea) / dx;
-      return (q - gdt * hf * s) / (1 + (gdt * n2 * Math.abs(q)) / Math.pow(hf, 7 / 3));
+      const nn = mg ? 0.5 * (mg[a] + mg[b]) : 0;
+      return (q - gdt * hf * s) / (1 + (gdt * (mg ? nn * nn : n2) * Math.abs(q)) / Math.pow(hf, 7 / 3));
     };
     const edge = (k: number) => {
       // free outflow at the boundary, Manning normal depth on a gentle slope
@@ -232,8 +284,15 @@ export class LocalInertial {
     }
 
     /* ---- 3. continuity: update depths, add rain ---- */
-    const { gross, net } = this.rainDepth(this.t, this.t + dt);
+    const P0 = this.cumRainMm(this.t);
+    const P1 = this.cumRainMm(this.t + dt);
+    const { gross, net } = this.rainDepth(P0, P1);
     const mask = this.inp.rainMask;
+    const W = this.inp.rainWeight;
+    const CG = this.inp.cnGrid;
+    const perCell = !!(W || CG) && P1 > P0;
+    let gSum = 0;
+    let nSum = 0;
     const k2 = dt / dx;
     let wi0 = this.bi0, wi1 = this.bi1, wj0 = this.bj0, wj1 = this.bj1;
     for (let j = J0; j <= J1; j++) {
@@ -245,7 +304,17 @@ export class LocalInertial {
         const u = qy[j * nx + i];
         const d = qy[(j + 1) * nx + i];
         let v = h[k] + k2 * (l - r + u - d);
-        if (net > 0 && mask[k]) v += net;
+        if (perCell) {
+          if (mask[k]) {
+            const w = W ? W[k] : 1;
+            const a0 = P0 * w, a1 = P1 * w;
+            const c = CG ? CG[k] : this.inp.cn ?? 0;
+            const nk = c > 0 ? (scsQ(a1, c) - scsQ(a0, c)) / 1000 : (a1 - a0) / 1000;
+            gSum += (a1 - a0) / 1000;
+            nSum += nk;
+            v += nk;
+          }
+        } else if (net > 0 && mask[k]) v += net;
         h[k] = v > 0 ? v : 0;
         if (v > 0) {
           if (i < wi0) wi0 = i;
@@ -261,8 +330,13 @@ export class LocalInertial {
     for (let j = 0; j < ny; j++) o += Math.max(0, -qx[j * (nx + 1)]) + Math.max(0, qx[j * (nx + 1) + nx]);
     for (let i = 0; i < nx; i++) o += Math.max(0, -qy[i]) + Math.max(0, qy[ny * nx + i]);
     this.outVol += o * dt * dx;
-    this.rainVol += gross * this.rainCells * dx * dx;
-    this.effVol += net * this.rainCells * dx * dx;
+    if (perCell) {
+      this.rainVol += gSum * dx * dx;
+      this.effVol += nSum * dx * dx;
+    } else {
+      this.rainVol += gross * this.rainCells * dx * dx;
+      this.effVol += net * this.rainCells * dx * dx;
+    }
 
     this.t += dt;
     this.lastDt = dt;
