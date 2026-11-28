@@ -336,7 +336,7 @@ export default function StormView() {
       </aside>
 
       {/* ---------- right panel ---------- */}
-      <aside className="absolute right-3 top-3 z-10 w-[178px] rounded-lg bg-white/95 p-3 text-[11px] shadow-lg">
+      <aside className="absolute right-3 top-3 z-10 max-h-[calc(100vh-250px)] w-[178px] overflow-y-auto rounded-lg bg-white/95 p-3 text-[11px] shadow-lg">
         <p className="text-[15px] font-semibold text-slate-900">{fmtT(tMin)} <span className="text-[11px] font-normal text-slate-500">{clock(startH, tMin)}</span></p>
         <Stat label="Raining now" v={rainNow.toFixed(1)} u="mm/h" />
         <Stat label="Rain so far" v={storm ? cumRain(storm, tMin).toFixed(0) : '—'} u="mm" />
@@ -396,7 +396,7 @@ export default function StormView() {
           <p className="py-6 text-center text-sm text-slate-500">{storm && !storm.has_results ? 'This storm has not been simulated yet — Data not available.' : 'Loading…'}</p>
         )}
         <p className="truncate pb-0.5 text-[9px] text-slate-400">
-          Uncalibrated design storms on a {stats ? stats.grid.dx_m.toFixed(0) : '33'} m grid over GEM-15 terrain (Google, CC-BY 4.0); land cover ESA WorldCover 2021 (CC-BY 4.0); boundary: Lahore District. Not a forecast or warning service.
+          Uncalibrated design storms on a {stats ? stats.grid.dx_m.toFixed(0) : '33'} m grid over GEM-15 terrain (Google, CC-BY 4.0); land cover ESA WorldCover 2021 (CC-BY 4.0); buildings Overture Maps (Google, Microsoft, OSM) — height from OSM where mapped (under 1%), others drawn at 6 m, not measured; trees from ESA WorldCover; boundary: Lahore District. Not a forecast or warning service.
           {stats && ` Mass balance error ${stats.mass_balance.error_pct}%.`}
         </p>
       </section>
