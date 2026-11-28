@@ -9,12 +9,12 @@ import duckdb
 
 out = sys.argv[1]
 con = duckdb.connect()
-con.execute("INSTALL spatial; LOAD spatial;")
+con.execute("INSTALL spatial; LOAD spatial; SET geometry_always_xy = true;")
 src = f"{out}/overture_buildings.parquet"
 con.execute(f"""
 CREATE TABLE b AS
 SELECT ST_X(ST_Centroid(geometry)) AS lon, ST_Y(ST_Centroid(geometry)) AS lat,
-       ST_Area_Spheroid(ST_FlipCoordinates(geometry)) AS area_m2,
+       ST_Area_Spheroid(geometry) AS area_m2,
        height, num_floors,
        sources[1].dataset AS dataset
 FROM read_parquet('{src}')

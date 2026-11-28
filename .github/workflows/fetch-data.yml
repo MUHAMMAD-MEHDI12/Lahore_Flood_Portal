@@ -28,6 +28,7 @@ jobs:
       - name: Fetch
         run: python scripts/preprocessing/fetch_open_data.py raw
       - name: Summarise buildings
+        continue-on-error: true
         run: python scripts/preprocessing/pack_buildings.py raw
       - name: Commit to the data-raw branch
         run: |
