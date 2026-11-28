@@ -13,6 +13,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   run:
@@ -50,3 +51,13 @@ jobs:
           git add -A
           git commit -qm "City-wide simulation ${{ matrix.storm }} ($(date -u +%Y-%m-%dT%H:%MZ))"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" storm-${{ matrix.storm }}
+
+  publish:
+    # once every storm is done, rebuild the site so it shows the new results
+    needs: run
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh workflow run deploy.yml -R ${{ github.repository }} --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
