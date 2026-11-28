@@ -20,8 +20,10 @@ jobs:
           if [ -z "$T" ]; then echo "Token is empty: street photos are off."; exit 0; fi
           echo "::add-mask::$T"
           code=$(curl -s -o r.json -w "%{http_code}" -H "Authorization: OAuth $T" \
-            "https://graph.mapillary.com/images?bbox=74.30,31.54,74.36,31.60&limit=20&fields=id,captured_at,creator")
+            "https://graph.mapillary.com/images?bbox=74.325,31.555,74.335,31.565&limit=20&fields=id,captured_at,creator")
           echo "Images API HTTP $code"
           python3 -c "import json;d=json.load(open('r.json'));print('photos found:',len(d.get('data',[])));print('error:',d.get('error',{}).get('message'))"
-          code=$(curl -s -o t.pbf -w "%{http_code}" "https://tiles.mapillary.com/maps/vtp/mly1_public/2/14/11577/6643?access_token=$T")
+          code=$(curl -s -o t.pbf -w "%{http_code}" "https://tiles.mapillary.com/maps/vtp/mly1_public/2/14/11575/6653?access_token=$T")
           echo "Vector tile HTTP $code, $(stat -c%s t.pbf) bytes"
+          code=$(curl -s -o t2.pbf -w "%{http_code}" "https://tiles.mapillary.com/maps/vtp/mly1_public/2/12/2893/1663?access_token=$T")
+          echo "Vector tile z12 HTTP $code, $(stat -c%s t2.pbf) bytes"
