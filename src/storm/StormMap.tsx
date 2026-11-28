@@ -117,6 +117,7 @@ export default function StormMap(p: StormMapProps) {
       canvasContextAttributes: { preserveDrawingBuffer: true },
     });
     mapRef.current = m;
+    (window as unknown as { __lfsaStormMap?: MlMap }).__lfsaStormMap = m; // for debugging in the console
     m.on('load', () => {
       setReady(true);
       live.current.onMap?.(m);
@@ -189,11 +190,11 @@ export default function StormMap(p: StormMapProps) {
     void (async () => {
       if (!m.getSource('natwater') && (await exists('data/storm_layers/natural_water.geojson')) && !cancelled) {
         m.addSource('natwater', { type: 'geojson', data: asset('data/storm_layers/natural_water.geojson') });
-        m.addLayer({ id: 'natwater-fill', type: 'fill', source: 'natwater', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#5aa5dc', 'fill-opacity': 0.8 } }, 'water');
+        m.addLayer({ id: 'natwater-fill', type: 'fill', source: 'natwater', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#5aa5dc', 'fill-opacity': 0.8 } });
         m.addLayer({
           id: 'natwater-line', type: 'line', source: 'natwater', filter: ['==', ['geometry-type'], 'LineString'],
           paint: { 'line-color': '#4a97d4', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, ['match', ['get', 'kind'], 'river', 2.5, 'canal', 1.6, 1], 15, ['match', ['get', 'kind'], 'river', 14, 'canal', 7, 3]], 'line-opacity': 0.85 },
-        }, 'water');
+        });
       }
       const vis = live.current.naturalWater ? 'visible' : 'none';
       for (const id of ['natwater-fill', 'natwater-line']) if (m.getLayer(id)) m.setLayoutProperty(id, 'visibility', vis);
