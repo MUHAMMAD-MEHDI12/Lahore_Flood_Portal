@@ -33,16 +33,16 @@ export default function Timeline({
     return {
       animation: false,
       grid: [
-        { left: 44, right: 14, top: 14, height: 34 },
-        { left: 44, right: 14, top: 66, height: 30 },
+        { left: 44, right: 14, top: 16, height: 30 },
+        { left: 44, right: 14, top: 72, height: 26 },
       ],
       xAxis: [
         { ...axis, gridIndex: 0, axisLabel: { show: false } },
         { ...axis, gridIndex: 1 },
       ],
       yAxis: [
-        { gridIndex: 0, type: 'value', name: 'Rainfall intensity (mm/h)', nameLocation: 'end', nameTextStyle: { align: 'left', fontSize: 10, color: '#475569', padding: [0, 0, 0, -36] }, splitNumber: 2, axisLabel: { fontSize: 9, color: '#94a3b8' }, splitLine: { lineStyle: { color: '#eef2f7' } } },
-        { gridIndex: 1, type: 'value', name: 'Area flooded 15 cm or deeper (km²)', nameLocation: 'end', nameTextStyle: { align: 'left', fontSize: 10, color: '#475569', padding: [0, 0, 0, -36] }, splitNumber: 2, axisLabel: { fontSize: 9, color: '#94a3b8' }, splitLine: { lineStyle: { color: '#eef2f7' } } },
+        { gridIndex: 0, type: 'value', name: 'Rainfall intensity (mm/h)', nameLocation: 'end', nameGap: 6, nameTextStyle: { align: 'left', fontSize: 10, color: '#475569', padding: [0, 0, 0, -36] }, splitNumber: 1, axisLabel: { fontSize: 9, color: '#94a3b8' }, splitLine: { lineStyle: { color: '#eef2f7' } } },
+        { gridIndex: 1, type: 'value', name: 'Area flooded 15 cm or deeper (km²)', nameLocation: 'end', nameGap: 6, nameTextStyle: { align: 'left', fontSize: 10, color: '#475569', padding: [0, 0, 0, -36] }, splitNumber: 1, axisLabel: { fontSize: 9, color: '#94a3b8' }, splitLine: { lineStyle: { color: '#eef2f7' } } },
       ],
       tooltip: { trigger: 'axis', axisPointer: { type: 'line' }, valueFormatter: (v) => (typeof v === 'number' ? v.toFixed(1) : String(v)) },
       series: [
@@ -56,7 +56,7 @@ export default function Timeline({
     <ReactECharts
       option={option}
       notMerge
-      style={{ height: 118, width: '100%', cursor: 'pointer' }}
+      style={{ height: 122, width: '100%', cursor: 'pointer' }}
       onEvents={{
         click: (e: { value?: unknown }) => {
           const v = Array.isArray(e.value) ? Number(e.value[0]) : NaN;

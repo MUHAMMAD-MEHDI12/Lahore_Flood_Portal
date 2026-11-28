@@ -350,7 +350,7 @@ export default function StormView() {
     if (!cam?.center) return;
     const c = cam.center as unknown as { lng: number; lat: number };
     // a tilted view shows less of the far side, so step back a little
-    setCamera({ center: [c.lng, c.lat], zoom: (cam.zoom ?? 10) - (pitch > 0 ? 0.35 : 0), pitch, bearing: pitch > 0 ? -12 : 0, duration });
+    setCamera({ center: [c.lng, c.lat], zoom: (cam.zoom ?? 10) - (pitch > 0 ? 0.12 : 0), pitch, bearing: pitch > 0 ? -12 : 0, duration });
   }, [padding]);
   useEffect(() => {
     if (!mapObj || fitted.current) return;
@@ -560,6 +560,7 @@ export default function StormView() {
       {/* ---------- right panel ---------- */}
       <aside className="absolute right-3 top-3 z-10 max-h-[calc(100vh-250px)] w-[178px] overflow-y-auto rounded-lg bg-white/95 p-3 text-[11px] shadow-lg">
         <p className="text-[15px] font-semibold text-slate-900">{fmtT(tMin)} <span className="text-[11px] font-normal text-slate-500">{clock(startH, tMin)}</span></p>
+        {testLive && <p className="mt-1 rounded bg-sky-50 p-1 text-[10px] text-sky-800">Map shows your rain test. These numbers are for the city-wide storm.</p>}
         <Stat label="Raining now" v={rainNow.toFixed(1)} u="mm/h" />
         <Stat label="Rain so far" v={storm ? cumRain(storm, tMin).toFixed(0) : '—'} u="mm" />
         <Stat label="Flooded ≥ 15 cm" v={fNow ? fNow.flooded15_km2.toFixed(1) : '—'} u="km²" />
