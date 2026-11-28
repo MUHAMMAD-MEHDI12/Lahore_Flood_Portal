@@ -256,7 +256,7 @@ export default function StormMap(p: StormMapProps) {
     m.setLayoutProperty('base', 'visibility', p.basemap === 'street' ? 'visible' : 'none');
     m.setLayoutProperty('sat', 'visibility', p.basemap === 'satellite' ? 'visible' : 'none');
     // the street map carries its own names; the other two get the transparent name layer
-    m.setLayoutProperty('place-labels', 'visibility', p.basemap === 'street' ? 'none' : 'visible');
+    m.setLayoutProperty('place-labels', 'visibility', 'none'); // no place names on the map (user request)
     const styled = p.basemap === 'styled' ? 'visible' : 'none';
     for (const id of ['greens', 'parks', 'roads-case', 'roads-line']) if (m.getLayer(id)) m.setLayoutProperty(id, 'visibility', styled);
     // soft late-morning sun from the south-west for the 3D city
