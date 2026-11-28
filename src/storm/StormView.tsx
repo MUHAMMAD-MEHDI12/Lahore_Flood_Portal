@@ -337,7 +337,7 @@ export default function StormView() {
             In view: {agentSum.carsUnsafe} of {agentSum.cars} vehicles and {agentSum.peopleUnsafe} of {agentSum.people} people stand in water unsafe for them (ARR 2019). People and vehicles are illustrative — placed along OpenStreetMap roads, not real positions.
           </p>
         )}
-        {chips.photos && MLY && <p className="mt-2 text-[10px] text-slate-500">Street photos: zoom in to see green Mapillary lines (zoom 12+) and dots (zoom 15+), then click a dot. Photos are from other days, not this storm. © Mapillary contributors, CC BY-SA 4.0.</p>}
+        {chips.photos && MLY && <p className="mt-2 text-[10px] text-slate-500">Street photos: click any green line or dot to open the nearest street photo (zoom in for dots). Photos are from other days, not this storm. © Mapillary contributors, CC BY-SA 4.0.</p>}
         {chips.people && (!agentSum || agentSum.cars + agentSum.people === 0) && <p className="mt-2 text-[10px] text-slate-500">Zoom in to street level (zoom 14.5+) to see people and vehicles.</p>}
       </aside>
 

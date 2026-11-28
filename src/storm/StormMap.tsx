@@ -83,12 +83,11 @@ export interface StormMapProps {
 const esc = (t: string) => t.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 /** Popup with one Mapillary photo, its date and the photographer credit (CC BY-SA 4.0). */
-async function showPhoto(m: MlMap, at: [number, number], token: string) {
+async function showPhoto(m: MlMap, at: [number, number], token: string, d = 0.0002) {
   const pop = new Popup({ closeButton: true, maxWidth: '340px' }).setLngLat(at).setHTML('<p style="font-size:12px">Loading street photo…</p>').addTo(m);
   try {
     // Photo ids in the map tiles are larger than JavaScript numbers can hold exactly,
     // so the photo is looked up by its position instead (a ~40 m box around the dot).
-    const d = 0.0002;
     const bbox = [at[0] - d, at[1] - d, at[0] + d, at[1] + d].map((v) => v.toFixed(6)).join(',');
     const r = await fetch(`https://graph.mapillary.com/images?bbox=${bbox}&limit=10&fields=id,thumb_1024_url,captured_at,creator,computed_geometry,geometry`, { headers: { Authorization: `OAuth ${token}` } });
     if (!r.ok) throw new Error(String(r.status));
@@ -197,12 +196,14 @@ export default function StormMap(p: StormMapProps) {
     m.on('click', (e) => {
       // a street-photo point takes the click before the water probe
       if (m.getLayer('mly-img')) {
-        const hit = m.queryRenderedFeatures([[e.point.x - 6, e.point.y - 6], [e.point.x + 6, e.point.y + 6]], { layers: ['mly-img'] })[0];
+        const box: [[number, number], [number, number]] = [[e.point.x - 6, e.point.y - 6], [e.point.x + 6, e.point.y + 6]];
+        // a dot gives its exact spot; a green line gives the clicked point on it
+        const hit = m.queryRenderedFeatures(box, { layers: ['mly-img'] })[0] ?? m.queryRenderedFeatures(box, { layers: ['mly-seq'] })[0];
         const tok = live.current.mapillaryToken;
         if (hit && tok) {
           const g = hit.geometry as { type: string; coordinates: number[] };
           const at: [number, number] = g.type === 'Point' ? [g.coordinates[0], g.coordinates[1]] : [e.lngLat.lng, e.lngLat.lat];
-          void showPhoto(m, at, tok);
+          void showPhoto(m, at, tok, g.type === 'Point' ? 0.0002 : 0.0006);
           return;
         }
       }
@@ -349,12 +350,14 @@ export default function StormMap(p: StormMapProps) {
       });
       const within = DISTRICT_RINGS.length ? (['within', { type: 'Polygon', coordinates: DISTRICT_RINGS }] as never) : undefined;
       m.addLayer({ id: 'mly-seq', type: 'line', source: 'mly', 'source-layer': 'sequence', minzoom: 12, ...(within ? { filter: within } : {}), paint: { 'line-color': '#05cb63', 'line-width': 2, 'line-opacity': 0.8 } });
-      m.addLayer({ id: 'mly-img', type: 'circle', source: 'mly', 'source-layer': 'image', minzoom: 15, ...(within ? { filter: within } : {}), paint: { 'circle-color': '#05cb63', 'circle-radius': 4.5, 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 1.2 } });
+      m.addLayer({ id: 'mly-img', type: 'circle', source: 'mly', 'source-layer': 'image', minzoom: 14, ...(within ? { filter: within } : {}), paint: { 'circle-color': '#05cb63', 'circle-radius': 4.5, 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 1.2 } });
       restack(m);
       const enter = () => (m.getCanvas().style.cursor = 'pointer');
       const leave = () => (m.getCanvas().style.cursor = '');
-      m.on('mouseenter', 'mly-img', enter);
-      m.on('mouseleave', 'mly-img', leave);
+      for (const id of ['mly-img', 'mly-seq']) {
+        m.on('mouseenter', id, enter);
+        m.on('mouseleave', id, leave);
+      }
     }
     for (const id of ['mly-seq', 'mly-img']) m.setLayoutProperty(id, 'visibility', p.streetPhotos ? 'visible' : 'none');
   }, [p.mapillaryToken, p.streetPhotos, ready]);
