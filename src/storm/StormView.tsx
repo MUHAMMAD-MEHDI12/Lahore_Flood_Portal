@@ -523,6 +523,234 @@ export default function StormView() {
   const examples = index?.storms.filter((s) => s.group === 'example') ?? [];
   const project = index?.storms.filter((s) => s.group === 'project') ?? [];
 
+  /* ---- slow device check: measured only while the map is idle (not while tiles load),
+     and twice in a row before the detail is lowered; the user can switch it back ---- */
+  const userDetail = useRef(false);
+  useEffect(() => {
+    if (lowPower || !mapObj || userDetail.current) return;
+    let raf = 0, slow = 0, cancelled = false;
+    const measure = () => {
+      if (cancelled || document.hidden || !mapObj.loaded()) return;
+      let n = 0;
+      const t0 = performance.now();
+      const f = () => {
+        n++;
+        if (performance.now() - t0 < 2500) raf = requestAnimationFrame(f);
+        else if (n / 2.5 < 20) { slow++; if (slow >= 2 && !userDetail.current) setLowPower(true); }
+        else slow = 0;
+      };
+      raf = requestAnimationFrame(f);
+    };
+    const onIdle = () => window.setTimeout(measure, 1500);
+    mapObj.on('idle', onIdle);
+    return () => { cancelled = true; mapObj.off('idle', onIdle); cancelAnimationFrame(raf); };
+  }, [mapObj, lowPower]);
+
+  const labels = useMemo<MapLabel[]>(() => {
+    const out: MapLabel[] = [];
+    if (fNow && fNow.deepest_m >= 0.05) out.push({ id: 'deepest', lngLat: [fNow.deepest_lon, fNow.deepest_lat], text: `Deepest: ${fNow.deepest_m.toFixed(1)} m`, tone: 'red' });
+    const w = agentSum?.worst;
+    if (chips.people && w) out.push({ id: 'agent', lngLat: [w.lng, w.lat], text: `${w.kind === 'car' ? 'Car could be swept away' : 'Person unsafe'}: ${w.d.toFixed(1)} m deep, ${w.v.toFixed(1)} m/s`, tone: 'red' });
+    return out;
+  }, [fNow, agentSum, chips.people]);
+
+  /* ---- guided tour ---- */
+  const story = useMemo<StoryStep[]>(() => {
+    if (!storm) return [];
+    const peak = stats?.frames.reduce((b, f) => (f.deepest_m > b.deepest_m ? f : b), stats.frames[0]);
+    const focus: [number, number] = peak && peak.deepest_m > 0 ? [peak.deepest_lon, peak.deepest_lat] : [74.33, 31.52];
+    const severe = areas?.areas.filter((a) => a.level === 'severe').length;
+    const warn = areas?.areas.filter((a) => a.level === 'warning').length;
+    return [
+      { caption: `A ${rpLabel(storm.rp) ? rpLabel(storm.rp).replace('1 in', '1-in-').replace(' years', '-year') + ', ' : ''}${storm.duration_h}-hour storm over the whole of Lahore District: rain, soil, land cover and terrain, simulated as the storm passes.`, camera: { center: [74.36, 31.45], zoom: 9.9, pitch: 35, bearing: -10 }, mode: 'depth' },
+      { caption: 'Closer: the ground in 3D from GEM-15 terrain, and the water running across it to the low ground.', camera: { center: focus, zoom: 13.4, pitch: 62, bearing: 25 }, realistic: true, mode: 'depth' },
+      { caption: 'The same water by who it is dangerous for: depth and speed together (Australian Rainfall and Runoff 2019 hazard classes).', camera: { center: focus, zoom: 14.2, pitch: 55, bearing: -20 }, mode: 'hazard', realistic: true },
+      { caption: 'Down to the street: people and vehicles at true size on the roads this storm floods (illustrative positions).', camera: { center: focus, zoom: 16.2, pitch: 65, bearing: 40 }, mode: 'depth', realistic: true, people: true },
+      { caption: areas ? `Which areas to warn first: ${severe} localities reach severe and ${warn} warning level in this storm.` : 'Which areas to warn first: the area list for this storm is not built yet.', camera: { center: [74.33, 31.46], zoom: 10.2, pitch: 0, bearing: 0 }, mode: 'depth', realistic: false, people: false, tab: 'alerts', sub: 'areas' },
+      ...(areas ? [{
+        caption: `Footbridges, fords and culvert crossings the water cuts: ${areas.crossings.items.filter((c) => c.kind === 'footbridge' && c.cut).length} of ${areas.crossings.items.filter((c) => c.kind === 'footbridge').length} footbridges, ${areas.crossings.items.filter((c) => c.kind === 'ford' && c.cut).length} of ${areas.crossings.items.filter((c) => c.kind === 'ford').length} fords.`,
+        camera: { center: [74.33, 31.46] as [number, number], zoom: 10.4, pitch: 0, bearing: 0 }, mode: 'depth' as PaintMode, tab: 'alerts' as const, sub: 'crossings' as const,
+      }, (() => {
+        const l30 = areas.lead_time.by_lead.find((x) => x.lead_min === 30)!, l0 = areas.lead_time.by_lead.find((x) => x.lead_min === 0)!;
+        return { caption: `30 minutes' more warning: ${(l30.reach_safety[0] - l0.reach_safety[0]).toLocaleString()} to ${(l30.reach_safety[2] - l0.reach_safety[2]).toLocaleString()} more people reach safety (under assumed response rates).`, camera: { center: [74.33, 31.46] as [number, number], zoom: 10.4, pitch: 0, bearing: 0 }, mode: 'depth' as PaintMode, tab: 'alerts' as const, sub: 'lead' as const };
+      })()] : []),
+    ];
+  }, [storm, stats, areas]);
+  const flight = useMemo<StoryStep[]>(() => {
+    const sev = [...(areas?.areas ?? [])].filter((a) => a.level === 'severe' && a.lon != null)
+      .sort((x, y) => (y.people_flooded ?? 0) - (x.people_flooded ?? 0)).slice(0, 3);
+    const peak = stats?.frames.reduce((b, f) => (f.deepest_m > b.deepest_m ? f : b), stats.frames[0]);
+    const cut = areas?.crossings.items.filter((c) => c.cut).sort((x, y) => y.peak_m - x.peak_m)[0];
+    const v = (center: [number, number], zoom: number, pitch: number, bearing: number): Camera => ({ center, zoom, pitch, bearing, duration: 6500 });
+    const out: StoryStep[] = [
+      { caption: "Bird's-eye flight over the whole model: Lahore District, its red boundary and the water from this storm.", camera: v([74.36, 31.45], 10.3, 60, -20), realistic: true, mode: 'depth' },
+      { caption: 'North: the Ravi and Shahdara, where the river meets the city (river flooding itself is coming soon).', camera: v([74.30, 31.62], 12.6, 65, 40), realistic: true },
+      { caption: 'The Walled City and the old drains around it — low, dense and slow to drain.', camera: v([74.315, 31.582], 14.6, 66, 80), realistic: true },
+      { caption: 'Along the Lahore Canal through the middle of the city.', camera: v([74.335, 31.52], 13.4, 64, 140), realistic: true },
+      { caption: 'Punjab University: the storm starts here now. Watch the rain fall and the water run to the low ground and collect (we stop here for 20 seconds).', camera: { ...v([74.2985, 31.495], 15.3, 62, 110), duration: 5000 }, realistic: true, holdMs: 24000, playFrom: 0,
+        label: { id: 'pu', lngLat: [74.2985, 31.495], text: 'University of the Punjab', tone: 'dark' } },
+      { atMin: Math.min(total, (storm?.duration_h ?? 3) * 60 + 30), caption: 'South and east: Model Town, DHA and the farmland towards Raiwind — where rain soaks in more and ponds in fields.', camera: v([74.40, 31.40], 11.8, 62, 200), realistic: true },
+    ];
+    if (peak && peak.deepest_m > 0) out.push({ caption: `The deepest water in this storm: ${peak.deepest_m.toFixed(1)} m at its peak.`, camera: v([peak.deepest_lon, peak.deepest_lat], 15.2, 65, 250), realistic: true });
+    sev.forEach((a, i) => out.push({ caption: `Severe area ${i + 1}: ${a.name}${a.parent ? `, ${a.parent}` : ''} — about ${(a.people_flooded ?? 0).toLocaleString()} people live where it floods.`, camera: v([a.lon!, a.lat!], 15, 64, 300 + i * 30), realistic: true, people: i === 0 }));
+    if (cut) out.push({ caption: `A crossing the water cuts: ${cut.name ?? 'unnamed ' + cut.kind}, up to ${cut.peak_m.toFixed(1)} m of water.`, camera: v([cut.lon, cut.lat], 15.4, 62, 20), realistic: true, people: false });
+    out.push({ caption: 'Back up over the whole district: the hazard to people and vehicles (ARR 2019 classes).', camera: v([74.36, 31.45], 10.4, 55, 0), mode: 'hazard', realistic: true, people: false });
+    out.push({ caption: 'End of the flight. Explore any place yourself — click the map for depth and speed.', camera: v([74.36, 31.45], 9.75, 0, 0), mode: 'depth', realistic: false });
+    return out;
+  }, [areas, stats, total, storm]);
+  const [tourKind, setTourKind] = useState<'story' | 'flight'>('story');
+  const [stepLabel, setStepLabel] = useState<MapLabel | null>(null);
+  const steps = tourKind === 'flight' ? flight : story;
+  const [step, setStep] = useState(-1);
+  useEffect(() => {
+    if (step < 0 || step >= steps.length) { setCaption(null); return; }
+    const s = steps[step];
+    setCaption(s.caption);
+    setCamera({ ...s.camera });
+    setChips((c) => ({ ...c, hazard: s.mode === 'hazard', realistic: s.realistic ?? c.realistic, people: s.people ?? c.people }));
+    if (s.tab) setTab(s.tab);
+    if (s.sub) setAlertSub(s.sub);
+    setStepLabel(s.label ?? null);
+    if (s.playFrom != null) { setTMin(s.playFrom); setSpeed(10); setPlaying(true); }
+    else if (s.atMin != null) { setPlaying(false); setTMin(s.atMin); }
+    const id = setTimeout(() => setStep((x) => (x + 1 < steps.length ? x + 1 : -1)), s.holdMs ?? (tourKind === 'flight' ? 8000 : 9000));
+    return () => clearTimeout(id);
+  }, [step, steps, tourKind]);
+  const startFlight = () => {
+    setTourKind('flight');
+    setFloodType('flash');
+    setTMin(Math.min(total, (storm?.duration_h ?? 3) * 60 + 30)); // just after the rain: most water on the ground
+    setPlaying(false);
+    setStep(0);
+  };
+  const startTour = () => {
+    setTourKind('story');
+    setTMin(Math.min(total, (storm?.duration_h ?? 3) * 60 * 0.55));
+    setPlaying(true);
+    setStep(0);
+  };
+
+  /* ---- panels leave this much of the screen covered: the map centres in the rest ---- */
+  const bottomRef = useRef<HTMLElement | null>(null);
+  const [bottomH, setBottomH] = useState(220);
+  useEffect(() => {
+    const el = bottomRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => setBottomH(el.offsetHeight + 12));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  // panels no longer sit on the map, so only a small margin is kept
+  const padding = useMemo(() => ({ top: 8, bottom: 8 + 0 * bottomH, left: 8, right: 8 }), [bottomH]);
+
+  /* ---- whole district in view on first load, tilted ---- */
+  const fitted = useRef(false);
+  const fitDistrict = useCallback((pitch: number, duration = 1200) => {
+    const m = mapObjRef.current;
+    if (!m) return;
+    const bearing = pitch > 0 ? -12 : 0;
+    // the map already keeps the panels' space as padding, so only a small margin here
+    m.setPadding(padding);
+    const cam = m.cameraForBounds(DISTRICT_BOUNDS, { padding: 24 });
+    if (!cam?.center) return;
+    const c = cam.center as unknown as { lng: number; lat: number };
+    // A tilted view squeezes the north-south extent, so the height allows more zoom than a flat fit;
+    // the east-west width still has to fit.
+    const midLat = (DISTRICT_BOUNDS[0][1] + DISTRICT_BOUNDS[1][1]) / 2;
+    const wOnly = m.cameraForBounds([[DISTRICT_BOUNDS[0][0], midLat - 0.001], [DISTRICT_BOUNDS[1][0], midLat + 0.001]], { padding: 24 });
+    const flatZoom = cam.zoom ?? 10;
+    const tiltGain = pitch > 0 ? Math.log2(1 / Math.cos((pitch * Math.PI) / 180)) * 0.85 : 0;
+    const fitZoom = Math.min(wOnly?.zoom ?? flatZoom, flatZoom + tiltGain);
+    // a tilted view shows less of the far side, so step back a little
+    setCamera({ center: [c.lng, c.lat], zoom: fitZoom - (pitch > 0 ? 0.1 : 0), pitch, bearing, duration });
+  }, [padding]);
+  useEffect(() => {
+    if (!mapObj || fitted.current) return;
+    fitted.current = true;
+    setTimeout(() => fitDistrict(50, 0), 400);
+  }, [mapObj, fitDistrict]);
+
+  /* ---- Realistic on/off: switching off returns to the view you had before ---- */
+  const prevView = useRef<Camera | null>(null);
+  const toggleRealistic = () => {
+    const m = mapObjRef.current;
+    const now: Camera | null = m ? { center: [m.getCenter().lng, m.getCenter().lat], zoom: m.getZoom(), pitch: m.getPitch(), bearing: m.getBearing(), duration: 1200 } : null;
+    if (chips.realistic) {
+      setChips((c) => ({ ...c, realistic: false }));
+      if (prevView.current) setCamera({ ...prevView.current, duration: 1200 });
+      else if (now) setCamera({ ...now, pitch: 0, bearing: 0 });
+      prevView.current = now;
+    } else {
+      setChips((c) => ({ ...c, realistic: true }));
+      if (prevView.current) setCamera({ ...prevView.current, duration: 1200 });
+      else if (now) setCamera({ ...now, pitch: 55, bearing: now.bearing || -12 });
+      prevView.current = now;
+    }
+  };
+
+  /* ---- draw your own rain area (the browser model) ---- */
+  const test = useRainTest(TERRAIN, 'data/boundary/lahore_district.geojson');
+  const testLive = (test.status === 'running' || test.status === 'done') && !!test.domain && !!test.canvas;
+  const shapes = useMemo<FeatureCollection | null>(() => {
+    const f: FeatureCollection['features'] = [];
+    const r = test.ring;
+    if (r.length >= 3 && !test.drawing) f.push({ type: 'Feature', properties: { kind: 'area' }, geometry: { type: 'Polygon', coordinates: [[...r, r[0]]] } });
+    if (test.drawing && r.length >= 2) f.push({ type: 'Feature', properties: { kind: 'path' }, geometry: { type: 'LineString', coordinates: r } });
+    if (test.drawing) r.forEach((pt) => f.push({ type: 'Feature', properties: { kind: 'vertex' }, geometry: { type: 'Point', coordinates: pt } }));
+    if (test.status === 'done') test.ponds.forEach((pd) => f.push({ type: 'Feature', properties: { kind: 'pond', rank: pd.rank }, geometry: { type: 'Point', coordinates: [pd.lng, pd.lat] } }));
+    return f.length ? { type: 'FeatureCollection', features: f } : null;
+  }, [test.ring, test.drawing, test.status, test.ponds]);
+  const [testVersion, setTestVersion] = useState(0);
+  useEffect(() => { if (testLive) setTestVersion((v) => v + 1); }, [testLive, test.minute, test.status]);
+
+  /* ---- where the water collects: maximum depth of the whole storm, deepest pools labelled ---- */
+  const [zoneCanvas, setZoneCanvas] = useState<HTMLCanvasElement | null>(null);
+  const [pools, setPools] = useState<MapLabel[]>([]);
+  useEffect(() => {
+    if (!chips.zones || !stats) { setZoneCanvas(null); setPools([]); return; }
+    let cancelled = false;
+    loadMaxDepth(stats.storm.id).then((mx) => {
+      if (cancelled) return;
+      const { nx, ny, z } = stats.grid;
+      const c = document.createElement('canvas');
+      c.width = nx; c.height = ny;
+      const ctx = c.getContext('2d')!;
+      const img = ctx.createImageData(nx, ny);
+      const d = img.data;
+      for (let k = 0; k < mx.length; k++) {
+        const cm = mx[k];
+        if (cm < 15) continue;
+        const o = k * 4;
+        const t = Math.min(1, (cm - 15) / 150);
+        d[o] = 30 + 90 * (1 - t); d[o + 1] = 20 + 40 * (1 - t); d[o + 2] = 160 + 60 * (1 - t); d[o + 3] = 150 + 90 * t;
+      }
+      ctx.putImageData(img, 0, 0);
+      // deepest pools, at least ~1.5 km apart
+      const x0 = lonToPx(stats.grid.coordinates[0][0], z), y0 = latToPx(stats.grid.coordinates[0][1], z);
+      const idx = Array.from(mx.keys()).filter((k) => mx[k] >= 50).sort((a, b) => mx[b] - mx[a]);
+      const picked: number[] = [];
+      const sep = 1500 / stats.grid.dx_m;
+      for (const k of idx) {
+        const i = k % nx, j = Math.floor(k / nx);
+        if (picked.every((q) => Math.hypot((q % nx) - i, Math.floor(q / nx) - j) > sep)) picked.push(k);
+        if (picked.length >= 10) break;
+      }
+      const W = 256 * 2 ** z;
+      setPools(picked.map((k, n) => {
+        const px = x0 + (k % nx) + 0.5, py = y0 + Math.floor(k / nx) + 0.5;
+        const lng = (px / W) * 360 - 180;
+        const lat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * py) / W))) * 180) / Math.PI;
+        return { id: `pool${n}`, lngLat: [lng, lat] as [number, number], text: `Pool ${n + 1}: up to ${(mx[k] / 100).toFixed(1)} m`, tone: 'red' as const };
+      }));
+      setZoneCanvas(c);
+      setCanvasVersion((v) => v + 1);
+    }).catch((e) => setErr(String(e)));
+    return () => { cancelled = true; };
+  }, [chips.zones, stats]);
+
+  const examples = index?.storms.filter((s) => s.group === 'example') ?? [];
+  const project = index?.storms.filter((s) => s.group === 'project') ?? [];
+
   /* ---- labels on the flooded places in view, from the model depth now (no overlaps) ---- */
   const [placeLabels, setPlaceLabels] = useState<MapLabel[]>([]);
   useEffect(() => {
@@ -591,7 +819,7 @@ export default function StormView() {
               streetPhotos={chips.photos}
               onMap={setMapObj}
               camera={camera}
-              labels={[...labels, ...placeLabels, ...(chips.zones ? pools : []), ...(stepLabel && step >= 0 ? [stepLabel] : [])]}
+              labels={[...labels, ...(chips.zones ? pools : []), ...(stepLabel && step >= 0 ? [stepLabel] : [])]}
               onProbe={(ll) => {
                 if (testLive) {
                   const d = test.depthAt(ll[0], ll[1]);
