@@ -60,13 +60,16 @@ export default function StormView() {
   const [speed, setSpeed] = useState(10); // simulated minutes per second
   const [startH, setStartH] = useState(10);
   const [tab, setTab] = useState<Tab>('example');
-  const [leftOpen, setLeftOpen] = useState(true);
-  const [chartOpen, setChartOpen] = useState(true);
+  // on a phone the panels start folded away so the whole district is visible
+  const small = typeof window !== 'undefined' && window.innerWidth < 900;
+  const [leftOpen, setLeftOpen] = useState(!small);
+  const [chartOpen, setChartOpen] = useState(!small);
+  const [rightOpen, setRightOpen] = useState(!small);
   const [floodType, setFloodType] = useState<'flash' | 'river'>('flash');
   const [cmp, setCmp] = useState<CompareState>({ a: 'S1', b: 'S2', showMap: false });
   const [diffCanvas, setDiffCanvas] = useState<HTMLCanvasElement | null>(null);
-  // default look: satellite ground with 3D terrain and buildings, tilted (the 'Realistic' view)
-  const [chips, setChips] = useState<Record<Chip, boolean>>({ flow: true, hazard: false, natural: true, people: false, satellite: true, ground: false, realistic: true, lightning: true, photos: false, zones: false });
+  // default look: plain light map, 3D terrain and buildings, tilted (the 'Realistic' view)
+  const [chips, setChips] = useState<Record<Chip, boolean>>({ flow: true, hazard: false, natural: true, people: false, satellite: false, ground: false, realistic: true, lightning: true, photos: false, zones: false });
   const [camera, setCamera] = useState<Camera | null>(null);
   const [caption, setCaption] = useState<string | null>(null);
   const [canvasVersion, setCanvasVersion] = useState(0);
@@ -114,6 +117,9 @@ export default function StormView() {
 
   /* ---- paint the water canvas ---- */
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const lastDraw = useRef(0);
+  const playingRef = useRef(false);
+  playingRef.current = playing;
   const imgRef = useRef<ImageData | null>(null);
   const pair = useRef<{ a: Frame; b: Frame; w: number } | null>(null);
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
@@ -159,13 +165,17 @@ export default function StormView() {
     let cancelled = false;
     const step = stats.image_minutes ?? 10;
     const last = Math.floor(((stats.frames.length - 1) * stats.frame_minutes) / step);
-    const fa = Math.min(last, Math.floor(tMin / step));
+    const fa = Math.max(0, Math.min(last, Math.floor(Math.max(0, tMin) / step)));
     const fb = Math.min(last, fa + 1);
-    const w = fb === fa ? 0 : Math.min(1, (tMin - fa * step) / step);
+    const w = fb === fa ? 0 : Math.max(0, Math.min(1, (tMin - fa * step) / step));
     Promise.all([loadFrame(stats.storm.id, fa), loadFrame(stats.storm.id, fb)]).then(([a, b]) => {
       if (cancelled) return;
       pair.current = { a, b, w };
-      drawNow(performance.now() / 1000);
+      // while playing, repaint at most ~7 times a second: smooth enough to watch, light on the GPU
+      const now = performance.now();
+      if (playingRef.current && now - lastDraw.current < 140) return;
+      lastDraw.current = now;
+      drawNow(now / 1000);
       // look ahead so playback does not stall
       for (let k = 2; k <= 4; k++) if (fa + k <= last) void loadFrame(stats.storm.id, fa + k).catch(() => {});
     }).catch((e) => setErr(String(e)));
@@ -339,24 +349,33 @@ export default function StormView() {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const padding = useMemo(() => ({ top: 12, bottom: bottomH, left: leftOpen ? 316 : 52, right: 200 }), [bottomH, leftOpen]);
+  const padding = useMemo(() => ({ top: 12, bottom: bottomH, left: leftOpen ? 316 : 56, right: rightOpen ? 200 : 56 }), [bottomH, leftOpen, rightOpen]);
 
   /* ---- whole district in view on first load, tilted ---- */
   const fitted = useRef(false);
   const fitDistrict = useCallback((pitch: number, duration = 1200) => {
     const m = mapObjRef.current;
     if (!m) return;
-    const cam = m.cameraForBounds(DISTRICT_BOUNDS, { padding: { top: padding.top + 20, bottom: padding.bottom + 10, left: padding.left + 10, right: padding.right + 10 } });
+    const bearing = pitch > 0 ? -12 : 0;
+    // the map already keeps the panels' space as padding, so only a small margin here
+    m.setPadding(padding);
+    const cam = m.cameraForBounds(DISTRICT_BOUNDS, { padding: 24 });
     if (!cam?.center) return;
     const c = cam.center as unknown as { lng: number; lat: number };
+    // A tilted view squeezes the north-south extent, so the height allows more zoom than a flat fit;
+    // the east-west width still has to fit.
+    const midLat = (DISTRICT_BOUNDS[0][1] + DISTRICT_BOUNDS[1][1]) / 2;
+    const wOnly = m.cameraForBounds([[DISTRICT_BOUNDS[0][0], midLat - 0.001], [DISTRICT_BOUNDS[1][0], midLat + 0.001]], { padding: 24 });
+    const flatZoom = cam.zoom ?? 10;
+    const tiltGain = pitch > 0 ? Math.log2(1 / Math.cos((pitch * Math.PI) / 180)) * 0.85 : 0;
+    const fitZoom = Math.min(wOnly?.zoom ?? flatZoom, flatZoom + tiltGain);
     // a tilted view shows less of the far side, so step back a little
-    setCamera({ center: [c.lng, c.lat], zoom: (cam.zoom ?? 10) - (pitch > 0 ? 0.12 : 0), pitch, bearing: pitch > 0 ? -12 : 0, duration });
+    setCamera({ center: [c.lng, c.lat], zoom: fitZoom - (pitch > 0 ? 0.1 : 0), pitch, bearing, duration });
   }, [padding]);
   useEffect(() => {
     if (!mapObj || fitted.current) return;
     fitted.current = true;
-    mapObj.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
-    setTimeout(() => fitDistrict(50, 0), 50);
+    setTimeout(() => fitDistrict(50, 0), 400);
   }, [mapObj, fitDistrict]);
 
   /* ---- Realistic on/off: switching off returns to the view you had before ---- */
@@ -493,6 +512,7 @@ export default function StormView() {
           <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Lahore District</p>
         </div>
         <h1 className="text-[17px] font-semibold leading-tight text-slate-900">Flood depth and warnings</h1>
+        <p className="mt-1 rounded border border-rose-300 bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-800">DEMO – Uncalibrated, not for decisions or emergency use</p>
         <div className="mt-1.5 flex gap-1 text-[11px]" role="group" aria-label="Flood type">
           <button onClick={() => setFloodType('flash')} aria-pressed={floodType === 'flash'} className={`flex-1 rounded border px-1.5 py-1 ${floodType === 'flash' ? 'border-blue-500 bg-blue-50 font-medium text-blue-800' : 'border-slate-300 text-slate-600'}`}>Flash flood (rain)</button>
           <button onClick={() => setFloodType('river')} aria-pressed={floodType === 'river'} className={`flex-1 rounded border px-1.5 py-1 ${floodType === 'river' ? 'border-amber-500 bg-amber-50 font-medium text-amber-800' : 'border-slate-300 text-slate-600'}`}>Riverine (Ravi) · Coming soon</button>
@@ -504,7 +524,7 @@ export default function StormView() {
           </div>
         )}
         <div role="tablist" className="mt-2 flex gap-2.5 border-b border-slate-200 text-[12px]">
-          {([['example', 'Storms'], ['mine', 'Compare'], ['draw', 'Your rain'], ['alerts', 'Alerts'], ['data', 'Data']] as const).map(([k, l]) => (
+          {([['example', 'Storms'], ['mine', 'Compare'], ['draw', 'Your rain'], ['alerts', 'Alerts'], ['data', 'About data']] as const).map(([k, l]) => (
             <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`-mb-px border-b-2 pb-1.5 ${tab === k ? 'border-slate-900 font-medium text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{l}</button>
           ))}
         </div>
@@ -558,7 +578,11 @@ export default function StormView() {
       </aside>
 
       {/* ---------- right panel ---------- */}
-      <aside className="absolute right-3 top-3 z-10 max-h-[calc(100vh-250px)] w-[178px] overflow-y-auto rounded-lg bg-white/95 p-3 text-[11px] shadow-lg">
+      {!rightOpen && (
+        <button onClick={() => setRightOpen(true)} className="absolute right-3 top-3 z-10 rounded-lg bg-white/95 px-2 py-2 text-[12px] font-medium shadow-lg" aria-label="Show the numbers">📊</button>
+      )}
+      <aside style={{ maxHeight: `calc(100vh - ${bottomH + 24}px)` }} className={`absolute right-3 top-3 z-10 w-[178px] overflow-y-auto rounded-lg bg-white/95 p-3 text-[11px] shadow-lg ${rightOpen ? '' : 'hidden'}`}>
+        <button onClick={() => setRightOpen(false)} className="float-right -mr-1 -mt-1 rounded px-1.5 text-[13px] text-slate-500 hover:bg-slate-100" aria-label="Hide the numbers" title="Hide this panel">»</button>
         <p className="text-[15px] font-semibold text-slate-900">{fmtT(tMin)} <span className="text-[11px] font-normal text-slate-500">{clock(startH, tMin)}</span></p>
         {testLive && <p className="mt-1 rounded bg-sky-50 p-1 text-[10px] text-sky-800">Map shows your rain test. These numbers are for the city-wide storm.</p>}
         <Stat label="Raining now" v={rainNow.toFixed(1)} u="mm/h" />
@@ -616,6 +640,7 @@ export default function StormView() {
           <ChipBtn on={chips.realistic} onClick={toggleRealistic} title="3D ground and buildings. Click again to go back to your previous view.">Realistic</ChipBtn>
           <ChipBtn on={chips.lightning} onClick={() => toggle('lightning')}>Lightning</ChipBtn>
           <span className="ml-auto" />
+          <button onClick={() => { setStep(-1); fitDistrict(chips.realistic ? 50 : 0); }} className="rounded-full border border-slate-400 bg-white px-3 py-1 text-[11px] font-medium text-slate-800" title="Back to the whole of Lahore District">⌂ Full Lahore</button>
           <button onClick={startFlight} disabled={!stats} className="rounded-full bg-sky-700 px-3 py-1 text-[11px] font-medium text-white disabled:opacity-40">✈ Bird's-eye flight</button>
           <button onClick={startTour} disabled={!stats} className="rounded-full bg-slate-900 px-3 py-1 text-[11px] font-medium text-white disabled:opacity-40">▶ Guided tour</button>
           {step >= 0 && <button onClick={() => setStep(-1)} className="rounded-full border border-slate-300 px-2 py-1 text-[11px]">■ Stop</button>}

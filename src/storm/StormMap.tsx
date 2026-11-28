@@ -26,7 +26,7 @@ function ensurePmtiles() {
 }
 
 // outside-mask sits above everything flat (basemap, labels, water) so nothing outside Lahore District shows
-const ORDER = ['bg', 'base', 'sat', 'hill', 'natwater-fill', 'natwater-line', 'water', 'place-labels', 'outside-mask', 'roads-q', 'trees', 'buildings', 'agents', 'mly-seq', 'mly-img', 'user-fill', 'user-line', 'user-vertex', 'user-pond', 'user-pond-label', 'district-glow', 'district-halo', 'district-line'];
+const ORDER = ['bg', 'base', 'sat', 'hill', 'buildings-flat', 'natwater-fill', 'natwater-line', 'water', 'place-labels', 'outside-mask', 'roads-q', 'trees', 'buildings', 'agents', 'mly-seq', 'mly-img', 'user-fill', 'user-line', 'user-vertex', 'user-pond', 'user-pond-label', 'district-glow', 'district-halo', 'district-line'];
 function restack(m: MlMap) {
   for (const id of ORDER) if (m.getLayer(id)) m.moveLayer(id);
 }
@@ -176,9 +176,9 @@ export default function StormMap(p: StormMapProps) {
       style,
       center: [74.36, 31.45],
       zoom: 9.75,
-      minZoom: 9,
+      minZoom: 8,
       // keep the view on Lahore District (bbox 74.00-74.65 E, 31.20-31.72 N, with a margin)
-      maxBounds: [[73.75, 31.0], [74.9, 31.92]],
+      maxBounds: [[73.2, 30.6], [75.5, 32.3]],
       pitch: 0,
       maxPitch: 80,
       attributionControl: { compact: true },
@@ -309,12 +309,19 @@ export default function StormMap(p: StormMapProps) {
 
       if (!m.getSource('bld') && (await exists('data/storm_layers/3d/buildings.pmtiles')) && !cancelled) {
         m.addSource('bld', { type: 'vector', url: `pmtiles://${root}data/storm_layers/3d/buildings.pmtiles`, attribution: 'Buildings: Overture Maps (Google Open Buildings, Microsoft, OpenStreetMap)' });
+        const roof = ['match', ['get', 'c'], 0, ROOFS[0], 1, ROOFS[1], 2, ROOFS[2], 3, ROOFS[3], ROOFS[4]];
+        // Full-district view: the same footprints and colours drawn flat (light), under the water
         m.addLayer({
-          id: 'buildings', type: 'fill-extrusion', source: 'bld', 'source-layer': 'buildings', minzoom: 13,
+          id: 'buildings-flat', type: 'fill', source: 'bld', 'source-layer': 'buildings', minzoom: 7.5, maxzoom: 13.6,
+          paint: { 'fill-color': roof as never, 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 8, 1, 12.6, 0.95, 13.5, 0] as never },
+        });
+        // Close-up: full-detail 3D buildings fade in as you zoom
+        m.addLayer({
+          id: 'buildings', type: 'fill-extrusion', source: 'bld', 'source-layer': 'buildings', minzoom: 12.5,
           paint: {
-            'fill-extrusion-color': ['match', ['get', 'c'], 0, ROOFS[0], 1, ROOFS[1], 2, ROOFS[2], 3, ROOFS[3], ROOFS[4]],
-            'fill-extrusion-height': ['coalesce', ['get', 'h'], 6],
-            'fill-extrusion-opacity': 0.95,
+            'fill-extrusion-color': roof,
+            'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 12.5, 0, 13.5, ['coalesce', ['get', 'h'], 6]],
+            'fill-extrusion-opacity': ['interpolate', ['linear'], ['zoom'], 12.5, 0, 13.5, 0.92],
             'fill-extrusion-vertical-gradient': true,
           },
         } as never, 'district-line');
@@ -336,7 +343,7 @@ export default function StormMap(p: StormMapProps) {
         // invisible: only there so road geometry can be read for the people & vehicles layer
         m.addLayer({ id: 'roads-q', type: 'line', source: 'roads', 'source-layer': 'roads', minzoom: 14, paint: { 'line-opacity': 0 } });
       }
-      for (const id of ['buildings', 'trees']) if (m.getLayer(id)) m.setLayoutProperty(id, 'visibility', live.current.buildings ? 'visible' : 'none');
+      for (const id of ['buildings', 'buildings-flat', 'trees']) if (m.getLayer(id)) m.setLayoutProperty(id, 'visibility', live.current.buildings ? 'visible' : 'none');
       restack(m);
     })();
     return () => { cancelled = true; };
@@ -420,14 +427,26 @@ export default function StormMap(p: StormMapProps) {
     }
   }, [p.labels, ready]);
 
-  /* ---- upload the canvas once when its pixels change ---- */
+  const pauseTimer = useRef(0);
+  /* ---- upload the canvas when its pixels change ---- */
   useEffect(() => {
     const m = mapRef.current;
     if (!m || !ready) return;
     const src = m.getSource('water') as unknown as { play?: () => void; pause?: () => void } | undefined;
     if (src?.play && src.pause) {
+      // upload for a short moment after each change, then stop re-uploading the texture
       src.play();
-      m.once('render', () => src.pause?.());
+      window.clearTimeout(pauseTimer.current);
+      pauseTimer.current = window.setTimeout(() => src.pause?.(), 350);
+    }
+    // In 3D (terrain on) MapLibre caches the ground layers as textures and only redraws them
+    // when a source's revision changes; a canvas source never changes it, so bump it here.
+    try {
+      const st = (m as unknown as { style?: { tileManagers?: Record<string, { getState?: () => { revision: number } }> } }).style;
+      const state = st?.tileManagers?.water?.getState?.();
+      if (state) state.revision++;
+    } catch {
+      /* older/newer MapLibre: falls back to redrawing when the camera moves */
     }
     m.triggerRepaint();
   }, [p.canvasVersion, ready]);
