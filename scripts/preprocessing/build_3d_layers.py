@@ -119,6 +119,25 @@ with open(os.path.join(OUT, "parks.geojsonseq"), "w") as f:
                 npark += 1
 print("parks", npark)
 
+# ---------------------------------------------------------------- green ground (ESA WorldCover)
+# Tree cover, shrubland and grassland pixels, merged into ~30 m blocks and outlined, so
+# green ground shows as light green on the map. Real land cover; the colour is a style.
+from rasterio.features import shapes as _shapes
+from shapely.geometry import mapping as _mapping
+g10 = np.isin(wc, (10, 20, 30)).astype(np.uint8)
+H, W2 = (g10.shape[0] // 3) * 3, (g10.shape[1] // 3) * 3
+blk = g10[:H, :W2].reshape(H // 3, 3, W2 // 3, 3).sum(axis=(1, 3)) >= 5
+T3 = T * T.scale(3, 3)
+ngreen = 0
+with open(os.path.join(OUT, "greens.geojsonseq"), "w") as f:
+    for geom, val in _shapes(blk.astype(np.uint8), mask=blk, transform=T3):
+        g = shape(geom).simplify(0.00012)
+        if g.is_empty or g.area < 2e-8 or not DIST.intersects(g):
+            continue
+        f.write(json.dumps({"type": "Feature", "properties": {}, "geometry": _mapping(g)}) + "\n")
+        ngreen += 1
+print("greens", ngreen)
+
 # ---------------------------------------------------------------- roads
 keep_hw = {"motorway", "trunk", "primary", "secondary", "tertiary", "residential", "unclassified",
            "motorway_link", "trunk_link", "primary_link", "secondary_link", "tertiary_link", "service", "living_street"}
