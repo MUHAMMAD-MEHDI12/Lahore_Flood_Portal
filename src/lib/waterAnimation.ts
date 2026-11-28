@@ -187,23 +187,34 @@ export function useWaterAnimation(enabled: boolean): WaterAnimation {
   const lut = useMemo(() => buildLut(1000), []);
   const canvas = useMemo(() => (typeof document === 'undefined' ? null : document.createElement('canvas')), []);
 
-  /* ---- load once, on first enable ---- */
+  /* ---- load once, on first enable ----
+     A ref (not `status`) guards the start: putting `status` in the dependency list
+     would re-run this effect the moment it sets 'loading', and the cleanup would
+     cancel the very load it had just begun. */
+  const started = useRef(false);
+  const mounted = useRef(true);
   useEffect(() => {
-    if (!enabled || status !== 'idle') return;
-    let alive = true;
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (!enabled || started.current) return;
+    started.current = true;
     setStatus('loading');
     void (async () => {
       try {
         const m = await fetchJson<AnimMeta>(`${BASE}meta.json`);
         const n = m.frames.length;
         let done = 0;
-        const tick = () => alive && setProgress(++done / (2 * n));
+        const tick = () => mounted.current && setProgress(++done / (2 * n));
         const pad = (i: number) => String(i).padStart(2, '0');
         const [d, f] = await Promise.all([
           Promise.all(m.frames.map((_, i) => loadPixels(asset(`${BASE}depth_${pad(i)}.png`)).then((img) => (tick(), decodeDepth(img))))),
           Promise.all(m.frames.map((_, i) => loadPixels(asset(`${BASE}flow_${pad(i)}.png`)).then((img) => (tick(), decodeFlow(img, m.flow_grid.vmax_ms))))),
         ]);
-        if (!alive) return;
+        if (!mounted.current) return;
         depth.current = d;
         flow.current = f;
         cur.current = new Uint16Array(m.depth_grid.width * m.depth_grid.height);
@@ -214,15 +225,13 @@ export function useWaterAnimation(enabled: boolean): WaterAnimation {
         setMeta(m);
         setStatus('ready');
       } catch (e) {
-        if (!alive) return;
+        if (!mounted.current) return;
+        started.current = false;
         setError((e as Error).message);
         setStatus('error');
       }
     })();
-    return () => {
-      alive = false;
-    };
-  }, [enabled, status, canvas]);
+  }, [enabled, canvas]);
 
   const total = meta ? meta.frames[meta.frames.length - 1].minute : 120;
   const step = meta && meta.frames.length > 1 ? meta.frames[1].minute - meta.frames[0].minute : 10;
