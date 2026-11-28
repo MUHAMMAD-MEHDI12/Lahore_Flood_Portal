@@ -108,7 +108,7 @@ afterEach(cleanup);
 
 const ROUTES: [string, string, string[]][] = [
   // path, a string that must appear, extra strings that must appear
-  ['/', 'Flood depth and warnings', ['Example storms', 'My simulations', 'Alerts', 'Severe storm (1 in 10 years)', '74 mm / 3 h', 'Raining now', 'Flooded ≥ 15 cm', 'Out of bank', 'Hazard', 'Lightning', 'Ahmed']],
+  ['/', 'Flood depth and warnings', ['Example storms', 'My simulations', 'Alerts', 'Severe storm (1 in 10 years)', '74 mm / 3 h', 'Raining now', 'Flooded ≥ 15 cm', 'Out of bank', 'Hazard', 'Lightning', 'Ahmed', 'Street photos']],
   ['/map', 'Terrain & 3D', ['Start animation', 'Test rain on an area', 'Make it rain', 'Draw an area', 'Basemap', 'Layers', 'GEM-15 background', '3D buildings', 'Data not supplied yet']],
   ['/dashboard', 'Dashboard', ['146.5', '14.35', 'interpolation artifact', 'upper bound']],
   ['/scenarios', 'Scenario Lab', ['S1 — 30 mm in 2 h', 'S3 — 90 mm in 6 h', '11.3 mm', '63.2 mm', 'Compare two scenarios']],

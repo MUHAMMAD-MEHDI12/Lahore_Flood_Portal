@@ -12,7 +12,7 @@ function ensurePmtiles() {
   pmtilesReady = true;
 }
 
-const ORDER = ['bg', 'base', 'sat', 'hill', 'natwater-fill', 'natwater-line', 'water', 'roads-q', 'trees', 'buildings', 'agents', 'district-line', 'place-labels'];
+const ORDER = ['bg', 'base', 'sat', 'hill', 'natwater-fill', 'natwater-line', 'water', 'roads-q', 'trees', 'buildings', 'agents', 'mly-seq', 'mly-img', 'district-line', 'place-labels'];
 function restack(m: MlMap) {
   for (const id of ORDER) if (m.getLayer(id)) m.moveLayer(id);
 }
@@ -57,10 +57,38 @@ export interface StormMapProps {
   naturalWater: boolean;
   /** illustrative people and vehicles on roads (GeoJSON of small boxes) */
   agents: FeatureCollection | null;
+  /** Mapillary client token; null = street photos unavailable */
+  mapillaryToken: string | null;
+  streetPhotos: boolean;
   camera: Camera | null;
   labels: MapLabel[];
   onProbe?: (lngLat: [number, number]) => string | null;
   onMap?: (m: MlMap | null) => void;
+}
+
+const esc = (t: string) => t.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
+/** Popup with one Mapillary photo, its date and the photographer credit (CC BY-SA 4.0). */
+async function showPhoto(m: MlMap, id: string, at: [number, number], token: string) {
+  const pop = new Popup({ closeButton: true, maxWidth: '340px' }).setLngLat(at).setHTML('<p style="font-size:12px">Loading street photo…</p>').addTo(m);
+  try {
+    if (!/^\d+$/.test(id)) throw new Error('bad id');
+    const r = await fetch(`https://graph.mapillary.com/${id}?fields=thumb_1024_url,captured_at,creator,compass_angle`, { headers: { Authorization: `OAuth ${token}` } });
+    if (!r.ok) throw new Error(String(r.status));
+    const j = (await r.json()) as { thumb_1024_url?: string; captured_at?: number; creator?: { username?: string } };
+    if (!j.thumb_1024_url || !/^https:\/\//.test(j.thumb_1024_url)) throw new Error('no image');
+    const who = j.creator?.username ? esc(j.creator.username) : 'unknown';
+    const when = j.captured_at ? new Date(j.captured_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'date unknown';
+    const link = `https://www.mapillary.com/app/?pKey=${id}`;
+    pop.setHTML(
+      `<img src="${esc(j.thumb_1024_url)}" alt="Street photo from Mapillary" style="width:320px;max-width:100%;border-radius:4px;display:block"/>` +
+      `<p style="font-size:11px;margin-top:4px;color:#334155">Photo taken ${when} — not during this storm.</p>` +
+      `<p style="font-size:11px;color:#475569">Image from <a href="${link}" target="_blank" rel="noopener" style="text-decoration:underline">Mapillary</a>, CC BY-SA 4.0, by ` +
+      (j.creator?.username ? `<a href="https://www.mapillary.com/profile/${encodeURIComponent(j.creator.username)}" target="_blank" rel="noopener" style="text-decoration:underline">@${who}</a>` : who) + '</p>',
+    );
+  } catch {
+    pop.setHTML('<p style="font-size:12px">Street photo could not be loaded (Mapillary may be busy, or the token is not valid).</p>');
+  }
 }
 
 export default function StormMap(p: StormMapProps) {
@@ -125,6 +153,15 @@ export default function StormMap(p: StormMapProps) {
       live.current.onMap?.(m);
     });
     m.on('click', (e) => {
+      // a street-photo point takes the click before the water probe
+      if (m.getLayer('mly-img')) {
+        const hit = m.queryRenderedFeatures([[e.point.x - 6, e.point.y - 6], [e.point.x + 6, e.point.y + 6]], { layers: ['mly-img'] })[0];
+        const tok = live.current.mapillaryToken;
+        if (hit && tok) {
+          void showPhoto(m, String(hit.properties?.id), [e.lngLat.lng, e.lngLat.lat], tok);
+          return;
+        }
+      }
       const txt = live.current.onProbe?.([e.lngLat.lng, e.lngLat.lat]);
       if (txt) new Popup({ closeButton: true, maxWidth: '260px' }).setLngLat(e.lngLat).setHTML(txt).addTo(m);
     });
@@ -250,6 +287,31 @@ export default function StormMap(p: StormMapProps) {
       restack(m);
     } else src.setData(data);
   }, [p.agents, ready]);
+
+  /* ---- Mapillary street photos (only with a client token) ---- */
+  useEffect(() => {
+    const m = mapRef.current;
+    if (!m || !ready) return;
+    const tok = p.mapillaryToken;
+    if (!tok) return;
+    if (!m.getSource('mly')) {
+      m.addSource('mly', {
+        type: 'vector',
+        tiles: [`https://tiles.mapillary.com/maps/vtp/mly1_public/2/{z}/{x}/{y}?access_token=${encodeURIComponent(tok)}`],
+        minzoom: 6,
+        maxzoom: 14,
+        attribution: 'Street photos: <a href="https://www.mapillary.com" target="_blank" rel="noopener">Mapillary</a> contributors (CC BY-SA 4.0)',
+      });
+      m.addLayer({ id: 'mly-seq', type: 'line', source: 'mly', 'source-layer': 'sequence', minzoom: 12, paint: { 'line-color': '#05cb63', 'line-width': 2, 'line-opacity': 0.8 } });
+      m.addLayer({ id: 'mly-img', type: 'circle', source: 'mly', 'source-layer': 'image', minzoom: 15, paint: { 'circle-color': '#05cb63', 'circle-radius': 4.5, 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 1.2 } });
+      restack(m);
+      const enter = () => (m.getCanvas().style.cursor = 'pointer');
+      const leave = () => (m.getCanvas().style.cursor = '');
+      m.on('mouseenter', 'mly-img', enter);
+      m.on('mouseleave', 'mly-img', leave);
+    }
+    for (const id of ['mly-seq', 'mly-img']) m.setLayoutProperty(id, 'visibility', p.streetPhotos ? 'visible' : 'none');
+  }, [p.mapillaryToken, p.streetPhotos, ready]);
 
   /* ---- camera (story steps) ---- */
   useEffect(() => {

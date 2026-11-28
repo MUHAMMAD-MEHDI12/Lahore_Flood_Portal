@@ -198,6 +198,17 @@ for (const T of cfg.tables) {
   console.log(`  ok  ${T.id.padEnd(22)} table (${r.json.status}), ${(r.bytes / 1024).toFixed(0)} KB`);
 }
 
+// Mapillary: the token setting must be empty or a public CLIENT token (MLY|id|hex).
+// Anything else (for example a pasted client secret) stops the build, so it is never published.
+{
+  const cfg = readFileSync(new URL('../src/config/mapillary.ts', import.meta.url), 'utf8');
+  const m = cfg.match(/MAPILLARY_CLIENT_TOKEN\s*=\s*'([^']*)'/);
+  if (!m) err('src/config/mapillary.ts: MAPILLARY_CLIENT_TOKEN line not found');
+  else if (m[1].trim() && !/^MLY\|\d+\|[0-9a-f]{20,}$/i.test(m[1].trim()))
+    err('src/config/mapillary.ts: this is not a Mapillary CLIENT token (must start with MLY|). Never paste the Client Secret.');
+  else console.log(`  ok  Mapillary token        ${m[1].trim() ? 'client token set (street photos on)' : 'empty (street photos off)'}`);
+}
+
 console.log('');
 warnings.forEach((w) => console.log(`WARNING  ${w}`));
 errors.forEach((e) => console.log(`ERROR    ${e}`));

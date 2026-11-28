@@ -7,6 +7,9 @@ import RainSky from './RainSky';
 import type { Map as MlMap } from 'maplibre-gl';
 import type { FeatureCollection } from 'geojson';
 import { buildAgents, type AgentSummary } from './agents';
+import { mapillaryToken } from '../config/mapillaryToken';
+
+const MLY = mapillaryToken();
 import { DEPTH_STOPS, HAZARD, hazardClass, loadFrame, paint, type Frame, type PaintMode, type StormIndex, type StormStats } from './frames';
 
 /* ---------- helpers ---------- */
@@ -33,7 +36,7 @@ interface AreasFile {
   crossings: { rule: string; source: string; items: Crossing[] };
 }
 
-type Chip = 'flow' | 'hazard' | 'natural' | 'people' | 'satellite' | 'ground' | 'realistic' | 'lightning';
+type Chip = 'flow' | 'hazard' | 'natural' | 'people' | 'satellite' | 'ground' | 'realistic' | 'lightning' | 'photos';
 
 interface StoryStep { caption: string; camera: Camera; mode?: PaintMode; realistic?: boolean; people?: boolean; tab?: 'example' | 'mine' | 'alerts'; sub?: 'areas' | 'crossings' | 'lead' }
 
@@ -48,7 +51,7 @@ export default function StormView() {
   const [speed, setSpeed] = useState(10); // simulated minutes per second
   const [startH, setStartH] = useState(10);
   const [tab, setTab] = useState<'example' | 'mine' | 'alerts'>('example');
-  const [chips, setChips] = useState<Record<Chip, boolean>>({ flow: true, hazard: false, natural: true, people: false, satellite: false, ground: true, realistic: false, lightning: true });
+  const [chips, setChips] = useState<Record<Chip, boolean>>({ flow: true, hazard: false, natural: true, people: false, satellite: false, ground: true, realistic: false, lightning: true, photos: false });
   const [camera, setCamera] = useState<Camera | null>(null);
   const [caption, setCaption] = useState<string | null>(null);
   const [canvasVersion, setCanvasVersion] = useState(0);
@@ -270,6 +273,8 @@ export default function StormView() {
         buildings
         naturalWater={chips.natural}
         agents={chips.people ? agents : null}
+        mapillaryToken={MLY}
+        streetPhotos={chips.photos}
         onMap={setMapObj}
         camera={camera}
         labels={labels}
@@ -332,6 +337,7 @@ export default function StormView() {
             In view: {agentSum.carsUnsafe} of {agentSum.cars} vehicles and {agentSum.peopleUnsafe} of {agentSum.people} people stand in water unsafe for them (ARR 2019). People and vehicles are illustrative — placed along OpenStreetMap roads, not real positions.
           </p>
         )}
+        {chips.photos && MLY && <p className="mt-2 text-[10px] text-slate-500">Street photos: zoom in to see green Mapillary lines (zoom 12+) and dots (zoom 15+), then click a dot. Photos are from other days, not this storm. © Mapillary contributors, CC BY-SA 4.0.</p>}
         {chips.people && (!agentSum || agentSum.cars + agentSum.people === 0) && <p className="mt-2 text-[10px] text-slate-500">Zoom in to street level (zoom 14.5+) to see people and vehicles.</p>}
       </aside>
 
@@ -378,6 +384,10 @@ export default function StormView() {
           <ChipBtn on={chips.natural} onClick={() => toggle('natural')}>Natural water</ChipBtn>
           <ChipBtn on={chips.people} onClick={() => toggle('people')} title="Illustrative people and vehicles on flooded roads (not real positions)">People &amp; vehicles</ChipBtn>
           <ChipBtn on={chips.satellite} onClick={() => toggle('satellite')}>Satellite</ChipBtn>
+          <ChipBtn on={chips.photos} disabled={!MLY} onClick={() => toggle('photos')}
+            title={MLY ? 'Mapillary street photos (green lines and dots; zoom in, then click a dot). Photos were taken on other days, not during this storm.' : 'Street photos need a Mapillary client token in src/config/mapillary.ts'}>
+            Street photos
+          </ChipBtn>
           <label className="flex items-center gap-1 rounded-full border border-slate-300 px-2 py-0.5">
             Starts
             <select value={startH} onChange={(e) => setStartH(Number(e.target.value))} className="bg-transparent text-[11px] outline-none">
