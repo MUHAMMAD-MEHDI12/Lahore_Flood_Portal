@@ -40,6 +40,16 @@ jobs:
             fi
           done
           node scripts/citysim/index.mjs
+          # 3D buildings, trees and roads (PMTiles), split into parts on the branch
+          if git ls-remote --exit-code --heads origin layers-3d >/dev/null; then
+            git fetch -q --depth 1 origin layers-3d
+            mkdir -p public/data/storm_layers/3d
+            git --work-tree=public/data/storm_layers/3d checkout FETCH_HEAD -- .
+            git reset -q
+            cd public/data/storm_layers/3d
+            for base in $(ls *.part00 2>/dev/null | sed 's/\.part00$//'); do cat "$base".part* > "$base" && rm "$base".part*; done
+            ls -la
+          fi
 
       # Data first: a layer with a missing file, a wrong CRS or a demo feature
       # without its warning must never reach the published site.

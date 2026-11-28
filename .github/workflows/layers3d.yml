@@ -1,0 +1,56 @@
+name: Build 3D city layers (run by hand)
+
+# Buildings (Overture: Google + Microsoft + OSM footprints), tree crowns (OSM
+# trees + ESA WorldCover tree cover) and roads, as PMTiles vector tiles for the
+# Storm view. Results go to the layers-3d branch; deploy copies them.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      BBOX: "73.96,31.17,74.69,31.75"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: data-raw
+          path: raw
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install overturemaps duckdb rasterio numpy
+      - name: Install tippecanoe
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq build-essential libsqlite3-dev zlib1g-dev
+          git clone -q --depth 1 https://github.com/felt/tippecanoe.git /tmp/tc
+          make -C /tmp/tc -j4 >/dev/null && sudo make -C /tmp/tc install >/dev/null
+          tippecanoe --version
+      - name: Download buildings
+        run: overturemaps download --bbox=$BBOX -f geoparquet --type=building -o buildings.parquet
+      - name: Features
+        run: python scripts/preprocessing/build_3d_layers.py raw feats
+      - name: Tiles
+        run: |
+          mkdir -p out
+          tippecanoe -q -o out/buildings.pmtiles -l buildings -Z13 -z15 --no-feature-limit --no-tile-size-limit --simplification=2 --force feats/buildings.geojsonseq
+          tippecanoe -q -o out/trees.pmtiles -l trees -Z14 -z15 --no-feature-limit --no-tile-size-limit --force feats/trees.geojsonseq
+          tippecanoe -q -o out/roads.pmtiles -l roads -Z12 -z15 --no-feature-limit --no-tile-size-limit --force feats/roads.geojsonseq
+          cp feats/layers3d_stats.json out/
+          ls -la out
+      - name: Commit to the layers-3d branch
+        run: |
+          cd out
+          for f in $(find . -type f -size +90M); do split -b 90M -d "$f" "$f.part"; rm "$f"; done
+          git init -q -b layers-3d
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "3D layers $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" layers-3d
