@@ -12,4 +12,4 @@
  *  - Photos are © their Mapillary contributors, CC BY-SA 4.0; the portal shows
  *    the photographer's name and a link with every photo.
  */
-export const MAPILLARY_CLIENT_TOKEN = '';
+export const MAPILLARY_CLIENT_TOKEN = 'MLY|40821232384157253|ec8c1f468bc4007dcd602f6cdb279a7b';
