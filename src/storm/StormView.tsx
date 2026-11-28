@@ -219,7 +219,7 @@ export default function StormView() {
     const severe = areas?.areas.filter((a) => a.level === 'severe').length;
     const warn = areas?.areas.filter((a) => a.level === 'warning').length;
     return [
-      { caption: `A ${rpLabel(storm.rp) ? rpLabel(storm.rp).replace('1 in', '1-in-').replace(' years', '-year') + ', ' : ''}${storm.duration_h}-hour storm over the whole of Lahore District: rain, soil, land cover and terrain, simulated as the storm passes.`, camera: { center: [74.33, 31.46], zoom: 10.1, pitch: 35, bearing: -10 }, mode: 'depth' },
+      { caption: `A ${rpLabel(storm.rp) ? rpLabel(storm.rp).replace('1 in', '1-in-').replace(' years', '-year') + ', ' : ''}${storm.duration_h}-hour storm over the whole of Lahore District: rain, soil, land cover and terrain, simulated as the storm passes.`, camera: { center: [74.36, 31.45], zoom: 9.9, pitch: 35, bearing: -10 }, mode: 'depth' },
       { caption: 'Closer: the ground in 3D from GEM-15 terrain, and the water running across it to the low ground.', camera: { center: focus, zoom: 13.4, pitch: 62, bearing: 25 }, realistic: true, mode: 'depth' },
       { caption: 'The same water by who it is dangerous for: depth and speed together (Australian Rainfall and Runoff 2019 hazard classes).', camera: { center: focus, zoom: 14.2, pitch: 55, bearing: -20 }, mode: 'hazard', realistic: true },
       { caption: 'Down to the street: people and vehicles at true size on the roads this storm floods (illustrative positions).', camera: { center: focus, zoom: 16.2, pitch: 65, bearing: 40 }, mode: 'depth', realistic: true, people: true },

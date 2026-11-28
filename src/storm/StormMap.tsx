@@ -155,8 +155,8 @@ export default function StormMap(p: StormMapProps) {
     const m = new MlMap({
       container: el.current,
       style,
-      center: [74.33, 31.47],
-      zoom: 10.2,
+      center: [74.36, 31.45],
+      zoom: 9.75,
       minZoom: 9,
       // keep the view on Lahore District (bbox 74.00-74.65 E, 31.20-31.72 N, with a margin)
       maxBounds: [[73.75, 31.0], [74.9, 31.92]],
@@ -267,6 +267,7 @@ export default function StormMap(p: StormMapProps) {
           paint: { 'line-color': '#4a97d4', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, ['match', ['get', 'kind'], 'river', 2.5, 'canal', 1.6, 1], 15, ['match', ['get', 'kind'], 'river', 14, 'canal', 7, 3]], 'line-opacity': 0.85 },
         });
       }
+      restack(m);
       const vis = live.current.naturalWater ? 'visible' : 'none';
       for (const id of ['natwater-fill', 'natwater-line']) if (m.getLayer(id)) m.setLayoutProperty(id, 'visibility', vis);
 
