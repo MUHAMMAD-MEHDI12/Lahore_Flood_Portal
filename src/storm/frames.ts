@@ -88,11 +88,11 @@ const HAZ_RGB = HAZARD.map((h) => [parseInt(h.color.slice(1, 3), 16), parseInt(h
 
 /** depth legend (blue) */
 export const DEPTH_STOPS = [
-  { m: 0.01, color: '#bfe3fa', label: '1 cm' },
-  { m: 0.15, color: '#6cb8ee', label: '15 cm' },
-  { m: 0.5, color: '#2f86d6', label: '50 cm' },
-  { m: 1.0, color: '#1559b5', label: '1 m' },
-  { m: 2.0, color: '#0b347a', label: '2 m+' },
+  { m: 0.03, color: '#8fd0fb', label: '3 cm' },
+  { m: 0.15, color: '#3fa2f0', label: '15 cm' },
+  { m: 0.5, color: '#1a73d9', label: '50 cm' },
+  { m: 1.0, color: '#0e4fb0', label: '1 m' },
+  { m: 2.0, color: '#08307a', label: '2 m+' },
 ];
 // 0..300 cm lookup: rgba
 const DEPTH_LUT = (() => {
@@ -104,7 +104,7 @@ const DEPTH_LUT = (() => {
     const f = cm <= a.cm ? 0 : cm >= b.cm ? 1 : (cm - a.cm) / (b.cm - a.cm);
     for (let c = 0; c < 3; c++) lut[cm * 4 + c] = a.rgb[c] + (b.rgb[c] - a.rgb[c]) * f;
     // very shallow water fades in so wet streets read as a sheen, not a carpet
-    lut[cm * 4 + 3] = cm < 3 ? 0 : cm < 15 ? 70 + (cm - 3) * 8 : cm < 50 ? 170 + (cm - 15) * 1.4 : 225;
+    lut[cm * 4 + 3] = cm < 3 ? 0 : cm < 15 ? 150 + (cm - 3) * 6 : cm < 50 ? 225 + (cm - 15) * 0.5 : 245;
   }
   return lut;
 })();
