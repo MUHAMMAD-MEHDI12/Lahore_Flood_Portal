@@ -258,7 +258,7 @@ export default function RainTestPanel({ test, map }: { test: RainTest; map: MlMa
 
           {done && test.ponds.length > 0 && (
             <div>
-              <p className="mb-1 text-xs font-semibold text-slate-700">Where it collected (end of run)</p>
+              <p className="mb-1 text-xs font-semibold text-slate-700">Where it collected (end of run) — dots mark each pool's deepest point</p>
               <ol className="space-y-1">
                 {test.ponds.map((p) => (
                   <li key={p.rank} className="flex items-center gap-2 rounded border border-slate-200 p-1.5 text-xs">

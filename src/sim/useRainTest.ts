@@ -253,8 +253,11 @@ export function useRainTest(terrain: LayerConfig | undefined, districtPath: stri
           setSeries(snaps.current.map((x) => ({ minute: x.t / 60, stored: x.stats.storedVolume, out: x.stats.outflowVolume })));
           setPonds(
             m.ponds.map((p, i) => {
-              const gx = d.px0 + p.cx + 0.5;
-              const gy = d.py0 + p.cy + 0.5;
+              // mark the deepest cell, not the centroid: an irregular pool's centroid can be dry
+              const j = Math.floor(p.maxCell / d.nx);
+              const i = p.maxCell - j * d.nx;
+              const gx = d.px0 + i + 0.5;
+              const gy = d.py0 + j + 0.5;
               return { rank: i + 1, lng: pxToLon(gx, d.z), lat: pxToLat(gy, d.z), volume: p.volume, maxDepth: p.maxDepth, areaKm2: (p.cells * d.dx * d.dx) / 1e6 };
             }),
           );
