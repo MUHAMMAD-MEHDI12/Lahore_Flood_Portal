@@ -14,6 +14,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 vi.mock('maplibre-gl', () => {
   class FakeMap {
+    doubleClickZoom = { enable() {}, disable() {} };
     on() {}
     off() {}
     once() {}
@@ -95,7 +96,7 @@ afterEach(cleanup);
 
 const ROUTES: [string, string, string[]][] = [
   // path, a string that must appear, extra strings that must appear
-  ['/', 'Terrain & 3D', ['Start animation', 'Basemap', 'Layers', 'GEM-15 background', '3D buildings', 'Data not supplied yet']],
+  ['/', 'Terrain & 3D', ['Start animation', 'Test rain on an area', 'Make it rain', 'Draw an area', 'Basemap', 'Layers', 'GEM-15 background', '3D buildings', 'Data not supplied yet']],
   ['/dashboard', 'Dashboard', ['146.5', '14.35', 'interpolation artifact', 'upper bound']],
   ['/scenarios', 'Scenario Lab', ['S1 — 30 mm in 2 h', 'S3 — 90 mm in 6 h', '11.3 mm', '63.2 mm', 'Compare two scenarios']],
   ['/river-rainfall', 'River & Rainfall', ['DEMO DATA', '219,770']],
@@ -149,6 +150,18 @@ async function renderAt(path: string) {
   );
   await waitFor(() => expect(screen.queryByText(/Loading /)).toBeNull(), { timeout: 8000 });
 }
+
+describe('Rain test panel', () => {
+  it('asks for an area before it will run', async () => {
+    await renderAt('/');
+    const run = screen.getByRole('button', { name: /Make it rain/ });
+    expect((run as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: /Draw an area/ }));
+    expect(document.body.textContent).toContain('Click on the map to add corners');
+    const finish = screen.getByRole('button', { name: /Finish area/ });
+    expect((finish as HTMLButtonElement).disabled).toBe(true); // fewer than 3 corners
+  });
+});
 
 describe('Scenario Lab', () => {
   it('rejects an invalid scenario with inline errors and does not add it', async () => {

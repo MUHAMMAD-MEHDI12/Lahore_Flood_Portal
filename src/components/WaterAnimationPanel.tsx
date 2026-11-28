@@ -9,18 +9,10 @@ export default function WaterAnimationPanel({
   on,
   setOn,
   anim,
-  showRain,
-  setShowRain,
-  showFlow,
-  setShowFlow,
 }: {
   on: boolean;
   setOn: (v: boolean) => void;
   anim: WaterAnimation;
-  showRain: boolean;
-  setShowRain: (v: boolean) => void;
-  showFlow: boolean;
-  setShowFlow: (v: boolean) => void;
 }) {
   if (!on) {
     return (
@@ -28,8 +20,8 @@ export default function WaterAnimationPanel({
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-sky-950">Rain &amp; water movement — Scenario S1</p>
           <p className="text-xs leading-relaxed text-sky-900">
-            Watch 30 mm of rain fall over 2 hours and the water collect, from the actual HEC-RAS time
-            series (13 outputs, every 10 minutes). Click the water to read its depth at that moment.
+            Watch the water collect over the 2-hour, 30 mm storm across the whole district — the actual
+            HEC-RAS time series (13 outputs, every 10 minutes). Click the water for its depth.
           </p>
         </div>
         <button type="button" className="btn btn-primary" onClick={() => setOn(true)}>
@@ -115,14 +107,6 @@ export default function WaterAnimationPanel({
 
       <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-slate-700">
         <label className="flex items-center gap-1.5">
-          <input type="checkbox" checked={showRain} onChange={(e) => setShowRain(e.target.checked)} className="h-4 w-4 rounded border-slate-400 text-sky-700 focus:ring-sky-500" />
-          Rain
-        </label>
-        <label className="flex items-center gap-1.5">
-          <input type="checkbox" checked={showFlow} onChange={(e) => setShowFlow(e.target.checked)} className="h-4 w-4 rounded border-slate-400 text-sky-700 focus:ring-sky-500" />
-          Water flow
-        </label>
-        <label className="flex items-center gap-1.5">
           Speed
           <select
             value={anim.loopSeconds}
@@ -184,8 +168,8 @@ export default function WaterAnimationPanel({
             <span>3 m</span>
           </div>
           <p className="mt-2 text-[11px] leading-relaxed text-slate-600">
-            <strong>Click the water</strong> to read its depth at the current moment. White streaks show
-            which way the water is moving.
+            <strong>Click the water</strong> to read its depth at the current moment. Water shallower than
+            3 cm is not drawn.
           </p>
         </div>
       </div>
@@ -198,7 +182,6 @@ export default function WaterAnimationPanel({
             <li key={c}>{c}</li>
           ))}
           <li>Between the 10-minute outputs the depth is interpolated linearly, so the motion is smooth but the in-between moments are estimates.</li>
-          <li>The rain drops are an illustration of the modelled rain rate, not a measurement.</li>
         </ul>
         <p className="mt-1">Source: {meta.source}</p>
       </details>

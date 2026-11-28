@@ -25,18 +25,21 @@
     "@testing-library/react": "^16.3.3",
     "@types/geojson": "^7946.0.16",
     "@types/node": "^26.6.6",
+    "@types/pngjs": "^6.0.5",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "autoprefixer": "^10.7.0",
     "jsdom": "^31.0.1",
     "oxlint": "^1.94.0",
+    "pngjs": "^7.0.0",
     "postcss": "^8.5.34",
     "tailwindcss": "^3.4.19",
+    "tsx": "^4.23.15",
     "typescript": "~7.0.2",
     "vite": "^8.4.0",
     "vitest": "^2.1.9"
   },
-  "description": "Lahore Flood Susceptibility Atlas \u2014 scenario explorer for pluvial and riverine flooding in Lahore, Pakistan.",
+  "description": "Lahore Flood Susceptibility Atlas — scenario explorer for pluvial and riverine flooding in Lahore, Pakistan.",
   "license": "MIT"
 }

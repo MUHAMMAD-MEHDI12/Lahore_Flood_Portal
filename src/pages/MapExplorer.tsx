@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Map as MlMap } from 'maplibre-gl';
 import MapView, {
   BASEMAPS,
@@ -8,7 +8,10 @@ import MapView, {
 } from '../components/MapView';
 import LayerPanel from '../components/LayerPanel';
 import WaterAnimationPanel from '../components/WaterAnimationPanel';
-import { FlowParticles, RainOverlay } from '../components/WaterOverlays';
+import RainTestPanel from '../components/RainTestPanel';
+import { AreaRain } from '../components/WaterOverlays';
+import { useRainTest } from '../sim/useRainTest';
+import type { FeatureCollection } from 'geojson';
 import { useDepthMaxProbe, useWaterAnimation } from '../lib/waterAnimation';
 import { Card, ErrorBox, Legend, Loading, PageHeader, StatusBadge } from '../components/ui';
 import { useJson, useLayers } from '../lib/data';
@@ -31,28 +34,49 @@ export default function MapExplorer() {
     null,
   );
 
-  const [animOn, setAnimOn] = useState(false);
-  const [showRain, setShowRain] = useState(true);
-  const [showFlow, setShowFlow] = useState(true);
+  const [animOn, setAnimOnRaw] = useState(false);
   const [mapInst, setMapInst] = useState<MlMap | null>(null);
   const anim = useWaterAnimation(animOn);
   const maxProbe = useDepthMaxProbe(true);
   const animLive = animOn && anim.status === 'ready';
 
-  const canvasOverlay = useMemo(
-    () =>
-      animLive && anim.canvas && anim.meta
-        ? { canvas: anim.canvas, coordinates: anim.meta.depth_grid.coordinates, opacity: 1 }
-        : null,
-    [animLive, anim.canvas, anim.meta],
-  );
-  const particleBounds = useMemo<[number, number, number, number] | null>(() => {
-    if (!anim.meta) return null;
-    const c = anim.meta.depth_grid.coordinates;
-    return [c[0][0], c[2][1], c[1][0], c[0][1]];
-  }, [anim.meta]);
-
   const layers = data?.layers ?? [];
+  const test = useRainTest(
+    layers.find((l) => l.type === 'raster-dem'),
+    'data/boundary/lahore_district.geojson',
+  );
+  const testLive = (test.status === 'running' || test.status === 'done') && !!test.domain;
+  // the S1 animation and the rain test share the map: opening one closes the other
+  const setAnimOn = useCallback(
+    (v: boolean) => {
+      if (v) test.clear();
+      setAnimOnRaw(v);
+    },
+    [test],
+  );
+  useEffect(() => {
+    if (test.drawing || test.ring.length) setAnimOnRaw(false);
+  }, [test.drawing, test.ring.length]);
+
+  const canvasOverlay = useMemo(() => {
+    if (testLive && test.canvas && test.domain) return { canvas: test.canvas, coordinates: test.domain.coordinates, opacity: 1 };
+    if (animLive && anim.canvas && anim.meta) return { canvas: anim.canvas, coordinates: anim.meta.depth_grid.coordinates, opacity: 1 };
+    return null;
+  }, [testLive, test.canvas, test.domain, animLive, anim.canvas, anim.meta]);
+
+  const shapes = useMemo<FeatureCollection | null>(() => {
+    const f: FeatureCollection['features'] = [];
+    const r = test.ring;
+    if (r.length >= 3 && !test.drawing)
+      f.push({ type: 'Feature', properties: { kind: 'area' }, geometry: { type: 'Polygon', coordinates: [[...r, r[0]]] } });
+    if (test.drawing && r.length >= 2)
+      f.push({ type: 'Feature', properties: { kind: 'path' }, geometry: { type: 'LineString', coordinates: r } });
+    if (test.drawing) r.forEach((p) => f.push({ type: 'Feature', properties: { kind: 'vertex' }, geometry: { type: 'Point', coordinates: p } }));
+    if (test.status === 'done')
+      test.ponds.forEach((p) => f.push({ type: 'Feature', properties: { kind: 'pond', rank: p.rank }, geometry: { type: 'Point', coordinates: [p.lng, p.lat] } }));
+    return f.length ? { type: 'FeatureCollection', features: f } : null;
+  }, [test.ring, test.drawing, test.status, test.ponds]);
+
   const current =
     active ??
     layers.filter((l) => l.defaultOn && l.type !== 'raster-dem').map((l) => l.id);
@@ -67,12 +91,23 @@ export default function MapExplorer() {
 
   const fitTo = areaFilter === 'district' ? 'district' : areaFilter === 'model' ? 'model_area' : undefined;
 
-  // while the animation runs, it replaces the static S1 depth layer
-  const mapActive = animLive ? current.filter((id) => id !== 'flood_depth_s1') : current;
+  // an animation or a rain test replaces the static S1 depth layer while it is shown
+  const mapActive = animLive || testLive ? current.filter((id) => id !== 'flood_depth_s1') : current;
   const depthShown = animLive || current.includes('flood_depth_s1');
 
   const probe = useCallback(
     (lng: number, lat: number): string | null => {
+      if (testLive) {
+        const d = test.depthAt(lng, lat);
+        if (d === null) return null;
+        const mm = Math.round(test.minute);
+        const when = `T+${Math.floor(mm / 60)}:${String(mm % 60).padStart(2, '0')}`;
+        if (d < 0.01) return `<div style="font:12px/1.45 Inter,system-ui,sans-serif;padding:8px 10px"><p style="font-weight:600;color:#0f172a">Dry here at ${when}</p><p style="color:#475569">Less than 1 cm of water.</p></div>`;
+        return `<div style="font:12px/1.45 Inter,system-ui,sans-serif;padding:8px 10px;min-width:170px">
+          <p style="font-weight:600;color:#0c4a6e;margin:0 0 2px">Water depth at ${when}</p>
+          <p style="font-size:20px;font-weight:700;color:#0f172a;margin:0">${(d * 3.280839895).toFixed(2)} ft <span style="font-size:12px;font-weight:500;color:#475569">(${d.toFixed(2)} m)</span></p>
+          <p style="color:#64748b;font-size:11px;margin:4px 0 0">Your rain test — quick browser model on GEM-15 terrain. No drains or buildings.</p></div>`;
+      }
       if (!depthShown) return null;
       const live = animOn && anim.status === 'ready';
       const d = live ? anim.depthAt(lng, lat) : maxProbe(lng, lat);
@@ -87,8 +122,20 @@ export default function MapExplorer() {
         <p style="font-size:20px;font-weight:700;color:#0f172a;margin:0">${ft.toFixed(2)} ft <span style="font-size:12px;font-weight:500;color:#475569">(${d.toFixed(2)} m)</span></p>
         <p style="color:#64748b;font-size:11px;margin:4px 0 0">Scenario S1 model, computed cell water surface. Upper bound — no infiltration or drainage.</p></div>`;
     },
-    [depthShown, animOn, anim, maxProbe],
+    [depthShown, animOn, anim, maxProbe, testLive, test],
   );
+
+  const onMapClick = useCallback(
+    (lng: number, lat: number) => {
+      if (!test.drawing) return false;
+      test.addPoint(lng, lat);
+      return true;
+    },
+    [test],
+  );
+  const onMapDblClick = useCallback(() => {
+    if (test.drawing && test.ring.length >= 4) test.finishDrawing(true);
+  }, [test]);
 
   if (loading) return <Loading what="the layer registry" />;
   if (error) return <ErrorBox message={error} />;
@@ -97,11 +144,13 @@ export default function MapExplorer() {
     <>
       <PageHeader
         title="Map"
-        intro="Flood depth from the HEC-RAS model over the GEM-15 15 m terrain. Switch layers, turn on 3D, click a feature for details, measure, and export a PNG. Every layer carries its own data-status badge."
+        intro="Flood depth from the HEC-RAS model over the GEM-15 15 m terrain. Play the S1 storm, or draw any area and make it rain there to see where the water runs and collects. Click the water for its depth."
       />
 
       <div className="grid gap-5 lg:grid-cols-[18rem_minmax(0,1fr)]">
         <div className="space-y-5">
+          <RainTestPanel test={test} map={mapInst} />
+
           <Card title="Basemap">
             <label htmlFor="basemap" className="sr-only">
               Basemap
@@ -270,15 +319,7 @@ export default function MapExplorer() {
         </div>
 
         <div className="space-y-5">
-          <WaterAnimationPanel
-            on={animOn}
-            setOn={setAnimOn}
-            anim={anim}
-            showRain={showRain}
-            setShowRain={setShowRain}
-            showFlow={showFlow}
-            setShowFlow={setShowFlow}
-          />
+          <WaterAnimationPanel on={animOn} setOn={setAnimOn} anim={anim} />
           <MapView
             layers={layers}
             active={mapActive}
@@ -292,14 +333,13 @@ export default function MapExplorer() {
             canvasOverlay={canvasOverlay}
             probe={probe}
             onMap={setMapInst}
+            onMapClick={onMapClick}
+            onMapDblClick={onMapDblClick}
+            drawing={test.drawing}
+            shapes={shapes}
             overlay={
-              animLive ? (
-                <>
-                  {showFlow && particleBounds && (
-                    <FlowParticles map={mapInst} flowAt={anim.flowAt} depthAt={anim.depthAt} bounds={particleBounds} enabled />
-                  )}
-                  {showRain && <RainOverlay rateMmH={anim.stats?.rainRate ?? 0} enabled />}
-                </>
+              test.ring.length >= 3 && !test.drawing ? (
+                <AreaRain map={mapInst} ring={test.ring} rateMmH={test.rainRateMmH} enabled={test.raining} />
               ) : null
             }
             classFilter={classFilter}

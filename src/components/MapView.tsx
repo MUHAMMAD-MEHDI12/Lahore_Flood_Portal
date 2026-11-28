@@ -97,6 +97,10 @@ function rankOf(id: string, layers: LayerConfig[]): number {
   if (id === 'gem15-hill') return 3;
   if (id === 'anim-raster') return 10;
   if (id.startsWith('measure-')) return 95;
+  if (id === 'user-fill') return 80;
+  if (id === 'user-line') return 81;
+  if (id === 'user-vertex') return 82;
+  if (id === 'user-pond') return 83;
   if (id === 'district-mask') return 34;
   if (id === 'district-wall') return 52;
   if (id === 'district-glow') return 70;
@@ -139,8 +143,15 @@ export interface MapViewProps {
   probe?: (lng: number, lat: number) => string | null;
   /** receives the map instance (for overlays that need to project coordinates) */
   onMap?: (m: MlMap | null) => void;
-  /** HTML drawn over the map, e.g. rain or flow-particle canvases */
+  /** HTML drawn over the map, e.g. the rain canvas */
   overlay?: ReactNode;
+  /** called first on every click; return true to consume it (drawing tools) */
+  onMapClick?: (lng: number, lat: number) => boolean;
+  onMapDblClick?: (lng: number, lat: number) => void;
+  /** drawing mode: crosshair cursor, no double-click zoom */
+  drawing?: boolean;
+  /** user geometry: features with properties.kind = 'area' | 'vertex' | 'pond' */
+  shapes?: FeatureCollection | null;
 }
 
 const DISTRICT_EXTRA = ['district-mask', 'district-glow', 'district-line', 'district-wall'];
@@ -164,6 +175,10 @@ export default function MapView({
   probe,
   onMap,
   overlay,
+  onMapClick,
+  onMapDblClick,
+  drawing = false,
+  shapes = null,
 }: MapViewProps) {
   const holder = useRef<HTMLDivElement | null>(null);
   const map = useRef<MlMap | null>(null);
@@ -178,8 +193,9 @@ export default function MapView({
   const fitted = useRef<string | null>(null);
 
   // the latest props, read inside the serialized painter and the click handler
-  const latest = useRef({ layers, active, opacity, background, terrain3d, exaggeration, canvasOverlay, classFilter, onFeatureClick, probe });
-  latest.current = { layers, active, opacity, background, terrain3d, exaggeration, canvasOverlay, classFilter, onFeatureClick, probe };
+  const latest = useRef({ layers, active, opacity, background, terrain3d, exaggeration, canvasOverlay, classFilter, onFeatureClick, probe, onMapClick, onMapDblClick });
+  latest.current = { layers, active, opacity, background, terrain3d, exaggeration, canvasOverlay, classFilter, onFeatureClick, probe, onMapClick, onMapDblClick };
+  const animKey = useRef<{ canvas: HTMLCanvasElement | null; coords: string }>({ canvas: null, coords: '' });
 
   /* ---------- create the map once ---------- */
   useEffect(() => {
@@ -221,6 +237,7 @@ export default function MapView({
         setPoints((p) => [...p, [e.lngLat.lng, e.lngLat.lat]]);
         return;
       }
+      if (latest.current.onMapClick?.(e.lngLat.lng, e.lngLat.lat)) return;
       const { probe: pr, onFeatureClick: ofc, layers: ls } = latest.current;
       const text = pr?.(e.lngLat.lng, e.lngLat.lat);
       if (text) {
@@ -241,6 +258,7 @@ export default function MapView({
         }
       }
     });
+    m.on('dblclick', (e: MapMouseEvent) => latest.current.onMapDblClick?.(e.lngLat.lng, e.lngLat.lat));
     map.current = m;
     onMap?.(m);
     return () => {
@@ -363,16 +381,25 @@ export default function MapView({
     /* animated canvas (water animation) */
     const co = P.canvasOverlay;
     if (co) {
-      const src = m.getSource('anim') as { setCoordinates?: unknown } | undefined;
+      const coordsKey = JSON.stringify(co.coordinates);
+      if (m.getSource('anim') && animKey.current.canvas !== co.canvas) {
+        rm('anim-raster');
+        rmSrc('anim');
+      }
+      const src = m.getSource('anim') as { setCoordinates?: (c: unknown) => void } | undefined;
       if (!src) {
         m.addSource('anim', { type: 'canvas', canvas: co.canvas, coordinates: co.coordinates as never, animate: true } as never);
+      } else if (animKey.current.coords !== coordsKey) {
+        src.setCoordinates?.(co.coordinates);
       }
+      animKey.current = { canvas: co.canvas, coords: coordsKey };
       if (!m.getLayer('anim-raster')) {
         m.addLayer({ id: 'anim-raster', type: 'raster', source: 'anim', paint: { 'raster-opacity': co.opacity ?? 1, 'raster-resampling': 'linear', 'raster-fade-duration': 0 } });
       }
     } else {
       rm('anim-raster');
       rmSrc('anim');
+      animKey.current = { canvas: null, coords: '' };
     }
 
     /* GEM-15 background and 3D */
@@ -469,6 +496,33 @@ export default function MapView({
       m.addLayer({ id: 'base', type: 'raster', source: 'base' }, above);
     }
   }, [basemap, ready]);
+
+  /* ---------- drawing mode ---------- */
+  useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    if (drawing) m.doubleClickZoom?.disable();
+    else m.doubleClickZoom?.enable();
+    m.getCanvas().style.cursor = drawing ? 'crosshair' : '';
+  }, [drawing, ready]);
+
+  /* ---------- user shapes: rain area, its vertices, the pools found ---------- */
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !ready) return;
+    const data: FeatureCollection = shapes ?? { type: 'FeatureCollection', features: [] };
+    const src = m.getSource('user-src') as GeoJSONSource | undefined;
+    if (src) {
+      src.setData(data);
+      return;
+    }
+    m.addSource('user-src', { type: 'geojson', data });
+    m.addLayer({ id: 'user-fill', type: 'fill', source: 'user-src', filter: ['==', ['get', 'kind'], 'area'], paint: { 'fill-color': '#38bdf8', 'fill-opacity': 0.1 } });
+    m.addLayer({ id: 'user-line', type: 'line', source: 'user-src', filter: ['in', ['get', 'kind'], ['literal', ['area', 'path']]], paint: { 'line-color': '#0369a1', 'line-width': 2.5, 'line-dasharray': [2, 1.2] } });
+    m.addLayer({ id: 'user-vertex', type: 'circle', source: 'user-src', filter: ['==', ['get', 'kind'], 'vertex'], paint: { 'circle-radius': 4.5, 'circle-color': '#ffffff', 'circle-stroke-color': '#0369a1', 'circle-stroke-width': 2 } });
+    m.addLayer({ id: 'user-pond', type: 'circle', source: 'user-src', filter: ['==', ['get', 'kind'], 'pond'], paint: { 'circle-radius': 9, 'circle-color': '#1e3a8a', 'circle-opacity': 0.85, 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2.5 } });
+    repaint(); // re-stack so the shapes sit on top
+  }, [shapes, ready, repaint]);
 
   /* ---------- camera tilt when 3D is toggled ---------- */
   useEffect(() => {
