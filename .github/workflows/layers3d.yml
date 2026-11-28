@@ -52,7 +52,12 @@ jobs:
           tippecanoe -q -o high.pmtiles -l buildings -Z13 -z15 --no-feature-limit --no-tile-size-limit --simplification=2 --force feats/buildings.geojsonseq
           tile-join -q -o out/buildings.pmtiles --no-tile-size-limit --force low.pmtiles high.pmtiles
           tippecanoe -q -o out/trees.pmtiles -l trees -Z14 -z15 --no-feature-limit --no-tile-size-limit --force feats/trees.geojsonseq
-          tippecanoe -q -o out/roads.pmtiles -l roads -Z12 -z15 --no-feature-limit --no-tile-size-limit --force feats/roads.geojsonseq
+          tippecanoe -q -o out/parks.pmtiles -l parks -Z8 -z15 --no-tile-size-limit --force feats/parks.geojsonseq
+          # roads: main roads only for the district view, every road from zoom 12
+          python -c "import json,sys; [print(l, end='') for l in open('feats/roads.geojsonseq') if json.loads(l)['properties']['hw'] in ('motorway','trunk','primary','secondary','motorway_link','trunk_link')]" > feats/roads_main.geojsonseq
+          tippecanoe -q -o roads_low.pmtiles -l roads -Z8 -z11 --no-tile-size-limit --simplification=4 --force feats/roads_main.geojsonseq
+          tippecanoe -q -o roads_high.pmtiles -l roads -Z12 -z15 --no-feature-limit --no-tile-size-limit --force feats/roads.geojsonseq
+          tile-join -q -o out/roads.pmtiles --no-tile-size-limit --force roads_low.pmtiles roads_high.pmtiles
           cp feats/layers3d_stats.json out/
           ls -la out
       - name: Commit to the layers-3d branch

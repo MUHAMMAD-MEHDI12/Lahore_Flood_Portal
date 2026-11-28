@@ -54,25 +54,43 @@ with open(os.path.join(OUT, "buildings.geojsonseq"), "w") as f:
 print("buildings", stats)
 
 # ---------------------------------------------------------------- trees
-def hexagon(lon, lat, r_m):
+# Each tree is drawn as three stacked parts so it reads as a tree, not a block:
+# a thin trunk, a wide lower crown and a narrower rounded top. Positions are real
+# (OpenStreetMap trees, ESA WorldCover tree-cover pixels); size and shape are a
+# display convention, not measurements.
+def ngon(lon, lat, r_m, n=10, rot=0.0):
     dlat = r_m / 111320.0
     dlon = r_m / (111320.0 * math.cos(math.radians(lat)))
-    ring = [[round(lon + dlon * math.cos(a), 7), round(lat + dlat * math.sin(a), 7)]
-            for a in (math.radians(30 + 60 * k) for k in range(7))]
+    ring = [[round(lon + dlon * math.cos(rot + 2 * math.pi * k / n), 7), round(lat + dlat * math.sin(rot + 2 * math.pi * k / n), 7)]
+            for k in range(n)]
+    ring.append(ring[0])
     return {"type": "Polygon", "coordinates": [ring]}
+
+def tree_parts(lo, la, r, h, g):
+    rot = (lo * 1e5 % 1.0) * math.pi
+    return [
+        {"p": "t", "b": 0, "t": round(h * 0.42, 1), "g": g, "geom": ngon(lo, la, max(0.35, r * 0.12), 6, rot)},
+        {"p": "c", "b": round(h * 0.32, 1), "t": round(h * 0.74, 1), "g": g, "geom": ngon(lo, la, r, 10, rot)},
+        {"p": "c", "b": round(h * 0.74, 1), "t": round(h, 1), "g": g, "geom": ngon(lo, la, r * 0.62, 8, rot + 0.3)},
+    ]
 
 rng = np.random.default_rng(7)
 ntree = 0
 with open(os.path.join(OUT, "trees.geojsonseq"), "w") as f:
+    def put(lo, la, r, h, src):
+        global ntree
+        g = int(rng.integers(0, 4))
+        for part in tree_parts(lo, la, r, h, g):
+            geom = part.pop("geom")
+            part["s"] = src
+            f.write(json.dumps({"type": "Feature", "properties": part, "geometry": geom}) + "\n")
+        ntree += 1
     for line in open(os.path.join(RAW, "osm_green.geojsonseq")):
         ft = json.loads(line.strip("\x1e"))
         if ft["properties"].get("natural") == "tree" and ft["geometry"]["type"] == "Point":
             lo, la = ft["geometry"]["coordinates"]
-            if not DIST.contains(Point(lo, la)):
-                continue
-            f.write(json.dumps({"type": "Feature", "properties": {"r": 3.5, "h": 9, "s": "osm"},
-                                "geometry": hexagon(lo, la, 3.5)}) + "\n")
-            ntree += 1
+            if DIST.contains(Point(lo, la)):
+                put(lo, la, 3.5, 9.0, "osm")
     with rasterio.open(os.path.join(RAW, "worldcover_2021.tif")) as src:
         wc = src.read(1)
         T = src.transform
@@ -85,12 +103,21 @@ with open(os.path.join(OUT, "trees.geojsonseq"), "w") as f:
     for k in range(len(rr)):
         lo = T.c + (cc[k] + jit[k, 0]) * T.a
         la = T.f + (rr[k] + jit[k, 1]) * T.e
-        if not DIST.contains(Point(lo, la)):
-            continue
-        f.write(json.dumps({"type": "Feature", "properties": {"r": round(float(rad[k]), 1), "h": round(float(top[k]), 1), "s": "wc"},
-                            "geometry": hexagon(lo, la, float(rad[k]))}) + "\n")
-        ntree += 1
+        if DIST.contains(Point(lo, la)):
+            put(lo, la, float(rad[k]), float(top[k]), "wc")
 print("trees", ntree)
+
+# ---------------------------------------------------------------- parks and green areas (OSM)
+npark = 0
+with open(os.path.join(OUT, "parks.geojsonseq"), "w") as f:
+    for line in open(os.path.join(RAW, "osm_green.geojsonseq")):
+        ft = json.loads(line.strip("\x1e"))
+        p = ft["properties"]
+        if ft["geometry"]["type"] in ("Polygon", "MultiPolygon") and (p.get("leisure") == "park" or p.get("landuse") == "forest" or p.get("natural") == "wood"):
+            if DIST.intersects(shape(ft["geometry"])):
+                f.write(json.dumps({"type": "Feature", "properties": {"k": p.get("leisure") or p.get("landuse") or p.get("natural")}, "geometry": ft["geometry"]}) + "\n")
+                npark += 1
+print("parks", npark)
 
 # ---------------------------------------------------------------- roads
 keep_hw = {"motorway", "trunk", "primary", "secondary", "tertiary", "residential", "unclassified",
@@ -105,4 +132,4 @@ with open(os.path.join(OUT, "roads.geojsonseq"), "w") as f:
                                 "geometry": ft["geometry"]}) + "\n")
             nr += 1
 print("roads", nr)
-json.dump({"buildings": stats, "trees": ntree, "roads": nr}, open(os.path.join(OUT, "layers3d_stats.json"), "w"))
+json.dump({"buildings": stats, "trees": ntree, "parks": npark, "roads": nr}, open(os.path.join(OUT, "layers3d_stats.json"), "w"))
