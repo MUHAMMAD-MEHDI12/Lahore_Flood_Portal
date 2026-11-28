@@ -84,7 +84,7 @@ export default function Dashboard() {
           className="lg:col-span-2"
           actions={
             <Link
-              to="/"
+              to="/map"
               className="text-xs text-brand-700 underline underline-offset-2 hover:text-brand-900"
             >
               Open full map

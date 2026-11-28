@@ -41,6 +41,9 @@ vi.mock('maplibre-gl', () => {
       return [];
     }
     triggerRepaint() {}
+    setTerrain() {}
+    setLayoutProperty() {}
+    flyTo() {}
     getCanvas() {
       return { style: {}, toDataURL: () => 'data:,' };
     }
@@ -64,6 +67,12 @@ vi.mock('maplibre-gl', () => {
       remove() {}
     },
     setWorkerUrl: () => {},
+    Marker: class {
+      setLngLat() { return this; }
+      addTo() { return this; }
+      remove() {}
+      getElement() { return document.createElement('div'); }
+    },
   };
 });
 
@@ -96,7 +105,8 @@ afterEach(cleanup);
 
 const ROUTES: [string, string, string[]][] = [
   // path, a string that must appear, extra strings that must appear
-  ['/', 'Terrain & 3D', ['Start animation', 'Test rain on an area', 'Make it rain', 'Draw an area', 'Basemap', 'Layers', 'GEM-15 background', '3D buildings', 'Data not supplied yet']],
+  ['/', 'Flood depth and warnings', ['Example storms', 'My simulations', 'Alerts', 'Severe storm (1 in 10 years)', '74 mm / 3 h', 'Raining now', 'Flooded ≥ 15 cm', 'Out of bank', 'Hazard', 'Lightning', 'Ahmed']],
+  ['/map', 'Terrain & 3D', ['Start animation', 'Test rain on an area', 'Make it rain', 'Draw an area', 'Basemap', 'Layers', 'GEM-15 background', '3D buildings', 'Data not supplied yet']],
   ['/dashboard', 'Dashboard', ['146.5', '14.35', 'interpolation artifact', 'upper bound']],
   ['/scenarios', 'Scenario Lab', ['S1 — 30 mm in 2 h', 'S3 — 90 mm in 6 h', '11.3 mm', '63.2 mm', 'Compare two scenarios']],
   ['/river-rainfall', 'River & Rainfall', ['DEMO DATA', '219,770']],
@@ -153,7 +163,7 @@ async function renderAt(path: string) {
 
 describe('Rain test panel', () => {
   it('asks for an area before it will run', async () => {
-    await renderAt('/');
+    await renderAt('/map');
     // the area is drawn by hand only — no place search
     expect(document.body.textContent).not.toContain('Find a place');
     const run = screen.getByRole('button', { name: /Make it rain/ });

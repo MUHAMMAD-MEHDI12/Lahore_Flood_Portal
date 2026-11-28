@@ -27,6 +27,20 @@ jobs:
 
       - run: npm ci
 
+      # City-wide storm results are kept on storm-<id> branches (one per storm)
+      - name: Collect city-wide storm results
+        run: |
+          for id in $(node -e "import('./scripts/citysim/storms.mjs').then(m=>console.log(m.STORMS.map(s=>s.id).join(' ')))"); do
+            if git ls-remote --exit-code --heads origin "storm-$id" >/dev/null; then
+              git fetch -q --depth 1 origin "storm-$id"
+              mkdir -p "public/data/storms/$id"
+              git --work-tree="public/data/storms/$id" checkout FETCH_HEAD -- .
+              git reset -q
+              echo "storm $id: $(ls public/data/storms/$id | wc -l) files"
+            fi
+          done
+          node scripts/citysim/index.mjs
+
       # Data first: a layer with a missing file, a wrong CRS or a demo feature
       # without its warning must never reach the published site.
       - name: Validate data

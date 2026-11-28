@@ -1,0 +1,52 @@
+name: City-wide storm simulations (run by hand)
+
+# Runs every storm in scripts/citysim/storms.mjs over the whole Lahore model
+# area on GEM-15 terrain (~33 m grid). Each storm's results go to its own
+# branch, storm-<id>; the deploy workflow copies them into the site.
+
+on:
+  workflow_dispatch:
+    inputs:
+      storms:
+        description: 'Storm ids (JSON list)'
+        default: '["d2_2h","d10_3h","d25_1h","d50_6h","S1","S2","S3"]'
+
+permissions:
+  contents: write
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        storm: ${{ fromJSON(github.event.inputs.storms) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: data-raw
+          path: raw
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install rasterio shapely scipy numpy affine
+      - name: Build the model inputs (land cover, channels, localities, population)
+        run: python scripts/citysim/prepare_inputs.py raw 12
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Simulate ${{ matrix.storm }}
+        run: npx tsx scripts/citysim/run.ts ${{ matrix.storm }} 12
+      - name: Commit results to storm-${{ matrix.storm }}
+        run: |
+          cd public/data/storms/${{ matrix.storm }}
+          git init -q -b storm-${{ matrix.storm }}
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "City-wide simulation ${{ matrix.storm }} ($(date -u +%Y-%m-%dT%H:%MZ))"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" storm-${{ matrix.storm }}

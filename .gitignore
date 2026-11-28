@@ -9,3 +9,7 @@ coverage
 .env
 .env.*
 !.env.example
+
+# city-wide storm results live on storm-<id> branches; inputs are rebuilt in CI
+public/data/storms/*/
+scripts/citysim/cache/

@@ -113,10 +113,198 @@ export function hazardClass(d: number, v: number): number {
   return 6;
 }
 
+/** depth → 8-bit code: 1 cm steps to 2 m, then 10 cm steps to 7.5 m. 0 = dry (< 1 cm). */
+export function depthCode(m: number): number {
+  const cm = Math.round(m * 100);
+  if (cm < 1) return 0;
+  if (cm <= 200) return cm;
+  return Math.min(255, 200 + Math.round((cm - 200) / 10));
+}
+
+function writeRaw(file: string, w: number, h: number, rgba: Buffer) {
+  const png = new PNG({ width: w, height: h, colorType: 6 });
+  rgba.copy(png.data);
+  fs.writeFileSync(file, PNG.sync.write(png, { deflateLevel: 9, colorType: 2, inputHasAlpha: true }));
+}
+
 function writePng(file: string, w: number, h: number, fill: (o: number, k: number, d: Buffer) => void) {
   const png = new PNG({ width: w, height: h, colorType: 6 });
   for (let k = 0; k < w * h; k++) fill(k * 4, k, png.data);
-  fs.writeFileSync(file, PNG.sync.write(png, { deflateLevel: 9 }));
+  // RGB, no alpha: the browser never premultiplies, so the codes decode exactly
+  fs.writeFileSync(file, PNG.sync.write(png, { deflateLevel: 9, colorType: 2, inputHasAlpha: true }));
+}
+
+
+/* ------------------------------------------------------------ areas to warn */
+interface Units {
+  loc: Uint16Array;
+  tehsil: Uint8Array;
+  pop: Float32Array;
+  meta: {
+    tehsils: string[];
+    localities: { name: string; name_local: string; place: string; lon: number; lat: number; tehsil: string | null; cells: number }[];
+    crossings: { kind: string; name: string | null; osm: string; lon: number; lat: number; cells: number[] }[];
+    sources: Record<string, string>;
+  };
+}
+let UNITS: Units;
+function loadUnits(z: number, N: number): Units {
+  const c = (f: string) => path.join(ROOT, `scripts/citysim/cache/${f}_z${z}`);
+  const buf = (f: string) => fs.readFileSync(c(f) + '.bin');
+  const lb = buf('locality');
+  const pb = buf('pop');
+  const u: Units = {
+    loc: new Uint16Array(lb.buffer, lb.byteOffset, lb.byteLength / 2),
+    tehsil: new Uint8Array(buf('tehsil')),
+    pop: new Float32Array(pb.buffer.slice(pb.byteOffset, pb.byteOffset + pb.byteLength)),
+    meta: JSON.parse(fs.readFileSync(c('units') + '.json', 'utf8')),
+  };
+  if (u.loc.length !== N || u.tehsil.length !== N || u.pop.length !== N) throw new Error('unit grids do not match the model grid');
+  return u;
+}
+
+/** Euclidean-ish distance (m) from every cell to the nearest cell where safe[k] (3-4 chamfer). */
+function distanceTo(safe: Uint8Array, nx: number, ny: number, dx: number): Float32Array {
+  const INF = 1e12;
+  const d = new Float32Array(nx * ny);
+  for (let k = 0; k < d.length; k++) d[k] = safe[k] ? 0 : INF;
+  const a = dx, b = dx * Math.SQRT2;
+  for (let j = 0; j < ny; j++)
+    for (let i = 0; i < nx; i++) {
+      const k = j * nx + i;
+      let v = d[k];
+      if (i > 0) v = Math.min(v, d[k - 1] + a);
+      if (j > 0) {
+        v = Math.min(v, d[k - nx] + a);
+        if (i > 0) v = Math.min(v, d[k - nx - 1] + b);
+        if (i < nx - 1) v = Math.min(v, d[k - nx + 1] + b);
+      }
+      d[k] = v;
+    }
+  for (let j = ny - 1; j >= 0; j--)
+    for (let i = nx - 1; i >= 0; i--) {
+      const k = j * nx + i;
+      let v = d[k];
+      if (i < nx - 1) v = Math.min(v, d[k + 1] + a);
+      if (j < ny - 1) {
+        v = Math.min(v, d[k + nx] + a);
+        if (i < nx - 1) v = Math.min(v, d[k + nx + 1] + b);
+        if (i > 0) v = Math.min(v, d[k + nx - 1] + b);
+      }
+      d[k] = v;
+    }
+  return d;
+}
+
+// Assumed response (stated on the page): share of people who act on a warning,
+// the delay before they leave (uniform), and walking speed through shallow water.
+const RESPONSE = { heed: [0.3, 0.5, 0.7], delay_min: [5, 40], walk_m_s: 1.0 };
+const LEADS = [0, 15, 30, 60];
+
+function writeAreas(
+  out: string, z: number, g: Grid, mask: Uint8Array, lc: Uint8Array, maxD: Float32Array,
+  first15: Uint16Array, first50: Uint16Array, nFrames: number,
+  perFrame: { b15: Map<number, number>; b50: Map<number, number> }[],
+) {
+  const N = g.nx * g.ny;
+  const cellHa = (g.dx * g.dx) / 1e4;
+  const L = UNITS.meta.localities;
+  const built = new Map<number, number>();
+  const popTot = new Map<number, number>();
+  const popWet = new Map<number, number>();
+  const pop50 = new Map<number, number>();
+  for (let k = 0; k < N; k++) {
+    const u = UNITS.loc[k];
+    if (u === 65535 || !mask[k]) continue;
+    if (lc[k] === 50) built.set(u, (built.get(u) ?? 0) + 1);
+    const p = UNITS.pop[k];
+    popTot.set(u, (popTot.get(u) ?? 0) + p);
+    if (maxD[k] >= 0.15) popWet.set(u, (popWet.get(u) ?? 0) + p);
+    if (maxD[k] >= 0.5) pop50.set(u, (pop50.get(u) ?? 0) + p);
+  }
+  // levels: share of the locality's built-up ground under water, and at least 1 ha of it
+  const areas: Record<string, unknown>[] = [];
+  for (const [u, B] of built) {
+    if (B < 10) continue;
+    let level: 'severe' | 'warning' | 'watch' | null = null;
+    let tSevere: number | null = null, tWarn: number | null = null, tWatch: number | null = null;
+    for (let f = 0; f < nFrames; f++) {
+      const s15 = perFrame[f].b15.get(u) ?? 0, s50 = perFrame[f].b50.get(u) ?? 0;
+      if (tSevere === null && s50 / B >= 0.015 && s50 * cellHa >= 1) tSevere = f * 5;
+      if (tWarn === null && s15 / B >= 0.015 && s15 * cellHa >= 1) tWarn = f * 5;
+      if (tWatch === null && s15 / B >= 0.01 && s15 * cellHa >= 1) tWatch = f * 5;
+    }
+    if (tSevere !== null) level = 'severe';
+    else if (tWarn !== null) level = 'warning';
+    else if (tWatch !== null) level = 'watch';
+    if (!level) continue;
+    const loc = L[u];
+    areas.push({
+      name: loc.name, name_local: loc.name_local, parent: loc.tehsil, lon: loc.lon, lat: loc.lat, level,
+      first50_min: tSevere, first15_min: tWarn ?? tWatch,
+      people_flooded: Math.round((popWet.get(u) ?? 0) / 10) * 10,
+      people_deep: Math.round((pop50.get(u) ?? 0) / 10) * 10,
+      people_total: Math.round((popTot.get(u) ?? 0) / 10) * 10,
+    });
+  }
+
+  // tehsil summary
+  const teh = UNITS.meta.tehsils.map((name) => ({ name, people_total: 0, people_flooded: 0, people_deep: 0, flooded15_km2: 0 }));
+  for (let k = 0; k < N; k++) {
+    const t = UNITS.tehsil[k];
+    if (!t || !mask[k]) continue;
+    const T = teh[t - 1];
+    T.people_total += UNITS.pop[k];
+    if (maxD[k] >= 0.15) { T.people_flooded += UNITS.pop[k]; T.flooded15_km2 += (g.dx * g.dx) / 1e6; }
+    if (maxD[k] >= 0.5) T.people_deep += UNITS.pop[k];
+  }
+  // a tehsil polygon that only grazes the district edge (boundary mismatch) is left out
+  const tehsils = teh.filter((t) => t.people_total >= 50000).map((t) => ({
+    name: t.name, people_total: Math.round(t.people_total / 100) * 100, people_flooded: Math.round(t.people_flooded / 10) * 10,
+    people_deep: Math.round(t.people_deep / 10) * 10, flooded15_km2: Math.round(t.flooded15_km2 * 100) / 100,
+  }));
+
+  // warning lead time: people in cells that reach 50 cm, who must walk to ground that never reaches 15 cm
+  const safe = new Uint8Array(N);
+  for (let k = 0; k < N; k++) safe[k] = maxD[k] < 0.15 ? 1 : 0;
+  const dist = distanceTo(safe, g.nx, g.ny, g.dx);
+  const lead = LEADS.map((Lm) => {
+    const got = RESPONSE.heed.map(() => 0);
+    let atRisk = 0;
+    for (let k = 0; k < N; k++) {
+      if (!mask[k] || first50[k] === 65535 || UNITS.pop[k] <= 0) continue;
+      const p = UNITS.pop[k];
+      atRisk += p;
+      const t15 = first15[k] === 65535 ? first50[k] : first15[k];
+      const avail = Lm + Math.max(0, first50[k] - t15); // minutes from warning (or first water) to 50 cm
+      const walk = dist[k] / RESPONSE.walk_m_s / 60;
+      const [d0, d1] = RESPONSE.delay_min;
+      const pOnTime = Math.max(0, Math.min(1, (avail - walk - d0) / (d1 - d0)));
+      RESPONSE.heed.forEach((h, i) => (got[i] += p * h * pOnTime));
+    }
+    return { lead_min: Lm, people_at_risk: Math.round(atRisk / 10) * 10, reach_safety: got.map((v) => Math.round(v)) };
+  });
+
+  // crossings
+  const crossings = UNITS.meta.crossings
+    .filter((c) => c.kind !== 'road bridge')
+    .map((c) => {
+      let peak = 0, tCut: number | null = null;
+      for (const k of c.cells) {
+        if (maxD[k] > peak) peak = maxD[k];
+        if (maxD[k] >= 0.3 && first50[k] !== 65535) tCut = tCut === null ? first50[k] : Math.min(tCut, first50[k]);
+      }
+      return { kind: c.kind, name: c.name, osm: c.osm, lon: c.lon, lat: c.lat, peak_m: Math.round(peak * 100) / 100, cut: peak >= 0.3, cut_from_min: tCut };
+    });
+
+  fs.writeFileSync(path.join(out, 'areas.json'), JSON.stringify({
+    unit_label: 'locality (the area nearest each OpenStreetMap place name; not an official boundary), within OpenStreetMap tehsils',
+    source: `${UNITS.meta.sources.localities}; ${UNITS.meta.sources.population}; tehsils: ${UNITS.meta.sources.tehsils}`,
+    rule: 'Levels: share of the locality\'s built-up ground (ESA WorldCover) under water — severe: 1.5% at 50 cm or more; warning: 1.5% at 15 cm; watch: 1% at 15 cm; each needs at least 1 hectare. Times are the first 5-minute frame at that level. People: WorldPop 2020 count in cells that reach 15 cm.',
+    areas, tehsils,
+    lead_time: { response: RESPONSE, note: 'Ranges are three assumed settings (30%, 50%, 70% of people act on the warning), leaving after a delay spread evenly over 5-40 minutes, walking at 1 m/s to the nearest ground that stays under 15 cm, before water reaches 50 cm. How people in Lahore actually respond is not measured here.', by_lead: lead },
+    crossings: { rule: 'A crossing counts as cut when the model water in its cell reaches 0.3 m. Deck and bank heights are not known; river inflow is not in these rain-only runs.', source: UNITS.meta.sources.crossings, items: crossings },
+  }));
 }
 
 function main() {
@@ -125,7 +313,9 @@ function main() {
   const { g, mask } = modelGrid(z);
   const N = g.nx * g.ny;
   const zt = loadTerrain(g);
-  for (let k = 0; k < N; k++) if (!mask[k]) zt[k] = NaN; // outside the model area is a wall
+  // Outside the model area the ground stays real but gets no rain, so water can
+  // run out of the area (and leave across the grid edge) instead of piling up
+  // against an artificial wall.
 
   const lcFile = path.join(ROOT, `scripts/citysim/cache/landcover_z${z}.bin`);
   if (!fs.existsSync(lcFile)) throw new Error(`missing ${lcFile} — run scripts/citysim/prepare_inputs.py first`);
@@ -143,6 +333,7 @@ function main() {
     manningGrid[k] = lc[k] === 80 ? 0.035 : c.n;
   }
 
+  UNITS = loadUnits(z, N);
   const list = which === 'all' ? STORMS : STORMS.filter((s) => s.id === which);
   if (!list.length) throw new Error(`unknown storm ${which}`);
   const cellKm2 = (g.dx * g.dx) / 1e6;
@@ -165,18 +356,24 @@ function main() {
     const first15 = new Uint16Array(N).fill(65535);
     const first50 = new Uint16Array(N).fill(65535);
     const frames: Record<string, number>[] = [];
+    // built-up cells over 15 / 50 cm in each frame, per locality (for the warning levels)
+    const nFramesDepth: { b15: Map<number, number>; b50: Map<number, number> }[] = [];
     for (let f = 0; f < nFrames; f++) {
       sim.runTo(f * frameSec);
       const h = sim.h;
       let a15 = 0, a50 = 0, ob15 = 0, deep = 0, deepK = -1, vol = 0;
       const haz = [0, 0, 0, 0, 0, 0, 0];
-      writePng(path.join(out, `f${String(f).padStart(3, '0')}.png`), g.nx, g.ny, (o, k, d) => {
+      const img = f % 2 === 0 ? Buffer.alloc(N * 4) : null; // map frames every 10 minutes, statistics every 5
+      let b15 = 0;
+      for (let k = 0; k < N; k++) {
+        const o = k * 4;
+        const d = img;
         const hk = h[k];
-        if (hk < 0.01 || !mask[k]) { d[o] = d[o + 1] = d[o + 2] = d[o + 3] = 0; return; }
+        if (hk < 0.01 || !mask[k]) { if (d) d[o + 3] = 255; continue; }
         const [u, w] = sim.velocity(k);
         const sp = Math.hypot(u, w);
-        const cm = Math.min(65535, Math.round(hk * 100));
-        d[o] = cm >> 8; d[o + 1] = cm & 255; d[o + 2] = Math.min(255, Math.round(sp * 50)); d[o + 3] = 255;
+        if (d) { d[o] = depthCode(hk); d[o + 1] = Math.min(255, Math.round(sp * 50)); d[o + 2] = 0; d[o + 3] = 255; }
+        if (hk >= 0.15 && lc[k] === 50) b15++;
         vol += hk;
         if (hk > maxD[k]) maxD[k] = hk;
         const hc = hazardClass(hk, sp);
@@ -185,8 +382,20 @@ function main() {
         if (hk >= 0.15) { a15++; if (!channel[k]) ob15++; if (first15[k] === 65535) first15[k] = f * 5; }
         if (hk >= 0.5) { a50++; if (first50[k] === 65535) first50[k] = f * 5; }
         if (hk > deep && !channel[k]) { deep = hk; deepK = k; }
-      });
+      }
+      if (img) writeRaw(path.join(out, `f${String(f / 2).padStart(3, '0')}.png`), g.nx, g.ny, img);
       const tMin = f * 5;
+      {
+        const b15 = new Map<number, number>(), b50 = new Map<number, number>();
+        for (let k = 0; k < N; k++) {
+          if (lc[k] !== 50 || !mask[k] || h[k] < 0.15) continue;
+          const u = UNITS.loc[k];
+          if (u === 65535) continue;
+          b15.set(u, (b15.get(u) ?? 0) + 1);
+          if (h[k] >= 0.5) b50.set(u, (b50.get(u) ?? 0) + 1);
+        }
+        nFramesDepth.push({ b15, b50 });
+      }
       frames.push({
         t_min: tMin,
         rain_mm_h: Math.round(sim.rainRateMmH(f * frameSec) * 10) / 10,
@@ -194,6 +403,7 @@ function main() {
         flooded15_km2: Math.round(a15 * cellKm2 * 100) / 100,
         deep50_km2: Math.round(a50 * cellKm2 * 100) / 100,
         out_of_bank15_km2: Math.round(ob15 * cellKm2 * 100) / 100,
+        built15_km2: Math.round(b15 * cellKm2 * 100) / 100,
         deepest_m: Math.round(deep * 100) / 100,
         deepest_lon: deepK >= 0 ? Math.round(pxToLon(g.px0 + (deepK % g.nx) + 0.5, z) * 1e5) / 1e5 : 0,
         deepest_lat: deepK >= 0 ? Math.round(pxToLat(g.py0 + Math.floor(deepK / g.nx) + 0.5, z) * 1e5) / 1e5 : 0,
@@ -203,12 +413,9 @@ function main() {
       process.stdout.write(`\r${storm.id} frame ${f + 1}/${nFrames}  t=${tMin} min  flooded≥15cm ${frames[f].flooded15_km2} km²   `);
     }
     writePng(path.join(out, 'max.png'), g.nx, g.ny, (o, k, d) => {
-      const cm = Math.min(65535, Math.round(maxD[k] * 100));
-      d[o] = cm >> 8; d[o + 1] = cm & 255; d[o + 2] = maxHaz[k]; d[o + 3] = maxD[k] >= 0.01 ? 255 : 0;
+      d[o] = mask[k] ? depthCode(maxD[k]) : 0; d[o + 1] = mask[k] ? maxHaz[k] : 0; d[o + 2] = 0; d[o + 3] = 255;
     });
-    // time (minutes) water first reaches 15 cm / 50 cm, for the "areas to warn" step
-    fs.writeFileSync(path.join(out, 'first15.bin'), Buffer.from(first15.buffer));
-    fs.writeFileSync(path.join(out, 'first50.bin'), Buffer.from(first50.buffer));
+    writeAreas(out, z, g, mask, lc, maxD, first15, first50, frames.length, nFramesDepth);
     const st = sim.stats();
     fs.writeFileSync(
       path.join(out, 'stats.json'),
@@ -216,6 +423,8 @@ function main() {
         storm: { ...storm },
         grid: { z, nx: g.nx, ny: g.ny, dx_m: Math.round(g.dx * 100) / 100, coordinates: g.coordinates },
         frame_minutes: 5,
+        image_minutes: 10,
+        depth_code: '1..200 = cm; 201..255 = 2 m + (code-200) x 10 cm; 0 = under 1 cm. Speed (G) in 2 cm/s steps.',
         mass_balance: {
           rain_m3: Math.round(st.rainVolume), runoff_m3: Math.round(st.effectiveRainVolume),
           stored_m3: Math.round(st.storedVolume), outflow_m3: Math.round(st.outflowVolume),

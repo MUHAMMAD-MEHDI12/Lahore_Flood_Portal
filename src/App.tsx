@@ -13,6 +13,7 @@ import Preparedness from './pages/Preparedness';
 import Reports from './pages/Reports';
 import Methodology from './pages/Methodology';
 import ScenarioLab from './pages/ScenarioLab';
+import StormView from './storm/StormView';
 
 function NotFound() {
   return (
@@ -21,7 +22,7 @@ function NotFound() {
       <p className="mt-2 text-sm text-slate-600">
         That address does not match any section of this portal.
       </p>
-      <Link to="/" className="btn btn-primary mt-4">
+      <Link to="/map" className="btn btn-primary mt-4">
         Back to the map
       </Link>
     </div>
@@ -31,8 +32,8 @@ function NotFound() {
 export default function App() {
   return (
     <Routes>
+      <Route index element={<StormView />} />
       <Route element={<Layout />}>
-        <Route index element={<MapExplorer />} />
         <Route path="map" element={<MapExplorer />} />
         <Route path="dashboard" element={<Dashboard />} />
         <Route path="scenarios" element={<ScenarioLab />} />
