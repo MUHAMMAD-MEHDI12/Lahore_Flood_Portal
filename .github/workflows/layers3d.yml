@@ -44,11 +44,11 @@ jobs:
         run: |
           mkdir -p out
           # Two passes, joined into one file:
-          #  z9-12  light overview for the full-district view. Real footprints only; where a
+          #  z8-12  light overview for the full-district view. Real footprints only; where a
           #         tile would be too heavy, tippecanoe leaves out some of the densest small
           #         buildings at that zoom (nothing is invented or moved).
           #  z13-15 every building, full detail, for the 3D close-up.
-          tippecanoe -q -o low.pmtiles -l buildings -Z9 -z12 --drop-densest-as-needed --maximum-tile-bytes=1200000 --simplification=6 --force feats/buildings.geojsonseq
+          tippecanoe -q -o low.pmtiles -l buildings -Z8 -z12 --drop-densest-as-needed --maximum-tile-bytes=1200000 --simplification=6 --force feats/buildings.geojsonseq
           tippecanoe -q -o high.pmtiles -l buildings -Z13 -z15 --no-feature-limit --no-tile-size-limit --simplification=2 --force feats/buildings.geojsonseq
           tile-join -q -o out/buildings.pmtiles --no-tile-size-limit --force low.pmtiles high.pmtiles
           tippecanoe -q -o out/trees.pmtiles -l trees -Z14 -z15 --no-feature-limit --no-tile-size-limit --force feats/trees.geojsonseq
