@@ -7,6 +7,9 @@ import react from '@vitejs/plugin-react';
 // for the same reason. Override with VITE_BASE only if you need an absolute path.
 export default defineConfig({
   plugins: [react()],
+  // build stamp: appended to data URLs that change without a code change (storm
+  // results), so a browser never shows yesterday's cached copy after a deploy
+  define: { __BUILD_ID__: JSON.stringify(process.env.GITHUB_SHA?.slice(0, 8) ?? String(Date.now())) },
   base: process.env.VITE_BASE || './',
   build: {
     outDir: 'dist',

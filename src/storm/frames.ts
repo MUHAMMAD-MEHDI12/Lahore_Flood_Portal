@@ -142,7 +142,7 @@ export function loadFrame(stormId: string, f: number): Promise<Frame> {
         const img = new Image();
         img.onload = () => resolve(decode(img));
         img.onerror = () => { cache.delete(key); reject(new Error(`frame ${key} missing`)); };
-        img.src = asset(`data/storms/${stormId}/f${String(f).padStart(3, '0')}.png`);
+        img.src = asset(`data/storms/${stormId}/f${String(f).padStart(3, '0')}.png?b=${typeof __BUILD_ID__ === 'string' ? __BUILD_ID__ : 'dev'}`);
       }),
     );
   }

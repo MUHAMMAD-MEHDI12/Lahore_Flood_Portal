@@ -92,7 +92,7 @@ const PUBLIC = join(process.cwd(), 'public');
 beforeAll(() => {
   // Serve public/data from disk, exactly as the deployed app fetches it.
   vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
-    const url = String(input).replace(/^\.?\//, '');
+    const url = String(input).replace(/^\.?\//, '').split('?')[0];
     try {
       const body = readFileSync(join(PUBLIC, url), 'utf8');
       return new Response(body, { status: 200, headers: { 'content-type': 'application/json' } });

@@ -10,6 +10,7 @@ import { buildAgents, type AgentSummary } from './agents';
 import { DEPTH_STOPS, HAZARD, hazardClass, loadFrame, paint, type Frame, type PaintMode, type StormIndex, type StormStats } from './frames';
 
 /* ---------- helpers ---------- */
+const BUILD = typeof __BUILD_ID__ === 'string' ? __BUILD_ID__ : 'dev';
 const fmtT = (m: number) => `T+${Math.floor(m / 60)}h ${String(Math.floor(m % 60)).padStart(2, '0')}m`;
 const clock = (startH: number, m: number) => {
   const t = startH * 60 + m;
@@ -56,7 +57,7 @@ export default function StormView() {
 
   /* ---- data ---- */
   useEffect(() => {
-    fetchJson<StormIndex>('data/storms/index.json').then(setIndex).catch((e) => setErr(String(e)));
+    fetchJson<StormIndex>(`data/storms/index.json?b=${BUILD}`).then(setIndex).catch((e) => setErr(String(e)));
   }, []);
   useEffect(() => {
     setStats(null);
@@ -64,8 +65,8 @@ export default function StormView() {
     setTMin(0);
     const s = index?.storms.find((x) => x.id === stormId);
     if (!s?.has_results) return;
-    fetchJson<StormStats>(`data/storms/${stormId}/stats.json`).then(setStats).catch((e) => setErr(String(e)));
-    fetchJson<AreasFile>(`data/storms/${stormId}/areas.json`).then(setAreas).catch(() => setAreas(null));
+    fetchJson<StormStats>(`data/storms/${stormId}/stats.json?b=${BUILD}`).then(setStats).catch((e) => setErr(String(e)));
+    fetchJson<AreasFile>(`data/storms/${stormId}/areas.json?b=${BUILD}`).then(setAreas).catch(() => setAreas(null));
   }, [stormId, index]);
 
   const storm = index?.storms.find((s) => s.id === stormId) ?? null;
@@ -249,8 +250,10 @@ export default function StormView() {
 
   /* realistic = 3D ground, tilted view */
   useEffect(() => {
-    if (chips.realistic && step < 0) setCamera((c) => ({ center: c?.center ?? [74.33, 31.5], zoom: Math.max(12, c?.zoom ?? 12), pitch: 60, bearing: 20 }));
-  }, [chips.realistic, step]);
+    if (!chips.realistic || step >= 0 || !mapObj) return;
+    const c = mapObj.getCenter();
+    if (mapObj.getPitch() < 30) setCamera({ center: [c.lng, c.lat], zoom: Math.max(12.5, mapObj.getZoom()), pitch: 60, bearing: mapObj.getBearing() || 20, duration: 1500 });
+  }, [chips.realistic]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const examples = index?.storms.filter((s) => s.group === 'example') ?? [];
   const project = index?.storms.filter((s) => s.group === 'project') ?? [];
