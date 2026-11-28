@@ -42,6 +42,11 @@ export default function RiverRainfall() {
         intro="River Ravi gauge readings and rainfall, with the flood-category thresholds that turn a discharge figure into a category. The series shown are placeholders; the thresholds are editable and are not verified."
       />
 
+      <div className="mb-4 rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+        <b>Riverine flood results — Coming soon.</b> The Ravi flood model is not ready, so no river flood
+        depths or extents are shown anywhere in the portal. The charts below are DUMMY inputs that only show
+        how the page will work.
+      </div>
       <DemoBanner>
         Every discharge and rainfall value on this page is a placeholder. The gauge names (Shahdara,
         Ravi Siphon, Balloki) are real, but their mapped positions are approximate and all readings

@@ -197,3 +197,45 @@ export function paint(
     }
   }
 }
+
+const maxCache = new Map<string, Promise<Uint16Array>>();
+/** Maximum depth (cm) over the whole run, per grid cell, from max.png. */
+export function loadMaxDepth(stormId: string): Promise<Uint16Array> {
+  if (!maxCache.has(stormId)) {
+    maxCache.set(stormId, new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement('canvas');
+        c.width = img.naturalWidth;
+        c.height = img.naturalHeight;
+        const ctx = c.getContext('2d', { willReadFrequently: true })!;
+        ctx.drawImage(img, 0, 0);
+        const p = ctx.getImageData(0, 0, c.width, c.height).data;
+        const out = new Uint16Array(c.width * c.height);
+        for (let k = 0, o = 0; k < out.length; k++, o += 4) {
+          const code = p[o];
+          out[k] = code === 0 ? 0 : code <= 200 ? code : 200 + (code - 200) * 10;
+        }
+        resolve(out);
+      };
+      img.onerror = () => { maxCache.delete(stormId); reject(new Error(`max depth for ${stormId} missing`)); };
+      img.src = asset(`data/storms/${stormId}/max.png?b=${typeof __BUILD_ID__ === 'string' ? __BUILD_ID__ : 'dev'}`);
+    }));
+  }
+  return maxCache.get(stormId)!;
+}
+
+/** Paint B − A of maximum depth: red where B is deeper, blue where A is deeper (≥ 5 cm difference). */
+export function paintDifference(out: ImageData, a: Uint16Array, b: Uint16Array) {
+  const d = out.data;
+  d.fill(0);
+  for (let k = 0; k < a.length; k++) {
+    const diff = b[k] - a[k];
+    if (Math.abs(diff) < 5) continue;
+    const o = k * 4;
+    const s = Math.min(1, Math.abs(diff) / 100);
+    if (diff > 0) { d[o] = 220; d[o + 1] = 60 - 40 * s; d[o + 2] = 40; }
+    else { d[o] = 40; d[o + 1] = 110; d[o + 2] = 220; }
+    d[o + 3] = 120 + 120 * s;
+  }
+}

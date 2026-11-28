@@ -8,9 +8,11 @@ import type { Map as MlMap } from 'maplibre-gl';
 import type { FeatureCollection } from 'geojson';
 import { buildAgents, type AgentSummary } from './agents';
 import { mapillaryToken } from '../config/mapillaryToken';
+import InputsTab from './InputsTab';
+import CompareTab, { type CompareState } from './CompareTab';
 
 const MLY = mapillaryToken();
-import { DEPTH_STOPS, HAZARD, hazardClass, loadFrame, paint, type Frame, type PaintMode, type StormIndex, type StormStats } from './frames';
+import { DEPTH_STOPS, HAZARD, hazardClass, loadFrame, loadMaxDepth, paintDifference, paint, type Frame, type PaintMode, type StormIndex, type StormStats } from './frames';
 
 /* ---------- helpers ---------- */
 const BUILD = typeof __BUILD_ID__ === 'string' ? __BUILD_ID__ : 'dev';
@@ -38,7 +40,7 @@ interface AreasFile {
 
 type Chip = 'flow' | 'hazard' | 'natural' | 'people' | 'satellite' | 'ground' | 'realistic' | 'lightning' | 'photos';
 
-interface StoryStep { caption: string; camera: Camera; mode?: PaintMode; realistic?: boolean; people?: boolean; tab?: 'example' | 'mine' | 'alerts'; sub?: 'areas' | 'crossings' | 'lead' }
+interface StoryStep { caption: string; camera: Camera; mode?: PaintMode; realistic?: boolean; people?: boolean; tab?: 'example' | 'mine' | 'alerts' | 'data'; sub?: 'areas' | 'crossings' | 'lead' }
 
 export default function StormView() {
   const [index, setIndex] = useState<StormIndex | null>(null);
@@ -50,7 +52,10 @@ export default function StormView() {
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(10); // simulated minutes per second
   const [startH, setStartH] = useState(10);
-  const [tab, setTab] = useState<'example' | 'mine' | 'alerts'>('example');
+  const [tab, setTab] = useState<'example' | 'mine' | 'alerts' | 'data'>('example');
+  const [floodType, setFloodType] = useState<'flash' | 'river'>('flash');
+  const [cmp, setCmp] = useState<CompareState>({ a: 'S1', b: 'S2', showMap: false });
+  const [diffCanvas, setDiffCanvas] = useState<HTMLCanvasElement | null>(null);
   const [chips, setChips] = useState<Record<Chip, boolean>>({ flow: true, hazard: false, natural: true, people: false, satellite: false, ground: true, realistic: false, lightning: true, photos: false });
   const [camera, setCamera] = useState<Camera | null>(null);
   const [caption, setCaption] = useState<string | null>(null);
@@ -111,6 +116,24 @@ export default function StormView() {
     imgRef.current = c.getContext('2d')!.createImageData(c.width, c.height);
     setCanvas(c);
   }, [stats]);
+
+  // scenario comparison map (difference of maximum depth, B − A)
+  useEffect(() => {
+    if (!cmp.showMap || !stats) { setDiffCanvas(null); return; }
+    let cancelled = false;
+    Promise.all([loadMaxDepth(cmp.a), loadMaxDepth(cmp.b)]).then(([a, b]) => {
+      if (cancelled || a.length !== b.length || a.length !== stats.grid.nx * stats.grid.ny) return;
+      const c = document.createElement('canvas');
+      c.width = stats.grid.nx;
+      c.height = stats.grid.ny;
+      const ctx = c.getContext('2d')!;
+      const img = ctx.createImageData(c.width, c.height);
+      paintDifference(img, a, b);
+      ctx.putImageData(img, 0, 0);
+      setDiffCanvas(c);
+    }).catch((e) => setErr(String(e)));
+    return () => { cancelled = true; };
+  }, [cmp.showMap, cmp.a, cmp.b, stats]);
 
   const mode: PaintMode = chips.hazard ? 'hazard' : 'depth';
   const drawNow = useCallback((phase: number) => {
@@ -233,19 +256,49 @@ export default function StormView() {
       })()] : []),
     ];
   }, [storm, stats, areas]);
+  const flight = useMemo<StoryStep[]>(() => {
+    const sev = [...(areas?.areas ?? [])].filter((a) => a.level === 'severe' && a.lon != null)
+      .sort((x, y) => (y.people_flooded ?? 0) - (x.people_flooded ?? 0)).slice(0, 3);
+    const peak = stats?.frames.reduce((b, f) => (f.deepest_m > b.deepest_m ? f : b), stats.frames[0]);
+    const cut = areas?.crossings.items.filter((c) => c.cut).sort((x, y) => y.peak_m - x.peak_m)[0];
+    const v = (center: [number, number], zoom: number, pitch: number, bearing: number): Camera => ({ center, zoom, pitch, bearing, duration: 6500 });
+    const out: StoryStep[] = [
+      { caption: "Bird's-eye flight over the whole model: Lahore District, its red boundary and the water from this storm.", camera: v([74.36, 31.45], 10.3, 60, -20), realistic: true, mode: 'depth' },
+      { caption: 'North: the Ravi and Shahdara, where the river meets the city (river flooding itself is coming soon).', camera: v([74.30, 31.62], 12.6, 65, 40), realistic: true },
+      { caption: 'The Walled City and the old drains around it — low, dense and slow to drain.', camera: v([74.315, 31.582], 14.6, 66, 80), realistic: true },
+      { caption: 'Along the Lahore Canal through the middle of the city.', camera: v([74.335, 31.52], 13.4, 64, 140), realistic: true },
+      { caption: 'South and east: Model Town, DHA and the farmland towards Raiwind — where rain soaks in more and ponds in fields.', camera: v([74.40, 31.40], 11.8, 62, 200), realistic: true },
+    ];
+    if (peak && peak.deepest_m > 0) out.push({ caption: `The deepest water in this storm: ${peak.deepest_m.toFixed(1)} m at its peak.`, camera: v([peak.deepest_lon, peak.deepest_lat], 15.2, 65, 250), realistic: true });
+    sev.forEach((a, i) => out.push({ caption: `Severe area ${i + 1}: ${a.name}${a.parent ? `, ${a.parent}` : ''} — about ${(a.people_flooded ?? 0).toLocaleString()} people live where it floods.`, camera: v([a.lon!, a.lat!], 15, 64, 300 + i * 30), realistic: true, people: i === 0 }));
+    if (cut) out.push({ caption: `A crossing the water cuts: ${cut.name ?? 'unnamed ' + cut.kind}, up to ${cut.peak_m.toFixed(1)} m of water.`, camera: v([cut.lon, cut.lat], 15.4, 62, 20), realistic: true, people: false });
+    out.push({ caption: 'Back up over the whole district: the hazard to people and vehicles (ARR 2019 classes).', camera: v([74.36, 31.45], 10.4, 55, 0), mode: 'hazard', realistic: true, people: false });
+    out.push({ caption: 'End of the flight. Explore any place yourself — click the map for depth and speed.', camera: v([74.36, 31.45], 9.75, 0, 0), mode: 'depth', realistic: false });
+    return out;
+  }, [areas, stats]);
+  const [tourKind, setTourKind] = useState<'story' | 'flight'>('story');
+  const steps = tourKind === 'flight' ? flight : story;
   const [step, setStep] = useState(-1);
   useEffect(() => {
-    if (step < 0 || step >= story.length) { setCaption(null); return; }
-    const s = story[step];
+    if (step < 0 || step >= steps.length) { setCaption(null); return; }
+    const s = steps[step];
     setCaption(s.caption);
     setCamera({ ...s.camera });
     setChips((c) => ({ ...c, hazard: s.mode === 'hazard', realistic: s.realistic ?? c.realistic, people: s.people ?? c.people }));
     if (s.tab) setTab(s.tab);
     if (s.sub) setAlertSub(s.sub);
-    const id = setTimeout(() => setStep((x) => (x + 1 < story.length ? x + 1 : -1)), 9000);
+    const id = setTimeout(() => setStep((x) => (x + 1 < steps.length ? x + 1 : -1)), tourKind === 'flight' ? 8000 : 9000);
     return () => clearTimeout(id);
-  }, [step, story]);
+  }, [step, steps, tourKind]);
+  const startFlight = () => {
+    setTourKind('flight');
+    setFloodType('flash');
+    setTMin(Math.min(total, (storm?.duration_h ?? 3) * 60 + 30)); // just after the rain: most water on the ground
+    setPlaying(false);
+    setStep(0);
+  };
   const startTour = () => {
+    setTourKind('story');
     setTMin(Math.min(total, (storm?.duration_h ?? 3) * 60 * 0.55));
     setPlaying(true);
     setStep(0);
@@ -264,7 +317,7 @@ export default function StormView() {
   return (
     <div className="fixed inset-0 overflow-hidden bg-slate-200 text-slate-800">
       <StormMap
-        canvas={canvas}
+        canvas={floodType === 'river' ? null : diffCanvas ?? canvas}
         coordinates={stats?.grid.coordinates ?? null}
         canvasVersion={canvasVersion}
         satellite={chips.satellite}
@@ -296,8 +349,18 @@ export default function StormView() {
           <Link to="/map" className="text-[11px] text-brand-700 underline">All atlas pages</Link>
         </div>
         <h1 className="text-[17px] font-semibold leading-tight text-slate-900">Flood depth and warnings</h1>
+        <div className="mt-1.5 flex gap-1 text-[11px]" role="group" aria-label="Flood type">
+          <button onClick={() => setFloodType('flash')} aria-pressed={floodType === 'flash'} className={`flex-1 rounded border px-1.5 py-1 ${floodType === 'flash' ? 'border-blue-500 bg-blue-50 font-medium text-blue-800' : 'border-slate-300 text-slate-600'}`}>Flash flood (rain)</button>
+          <button onClick={() => setFloodType('river')} aria-pressed={floodType === 'river'} className={`flex-1 rounded border px-1.5 py-1 ${floodType === 'river' ? 'border-amber-500 bg-amber-50 font-medium text-amber-800' : 'border-slate-300 text-slate-600'}`}>Riverine (Ravi) · Coming soon</button>
+        </div>
+        {floodType === 'river' && (
+          <div className="mt-2 rounded border border-amber-300 bg-amber-50 p-2 text-[11px] leading-snug text-amber-900">
+            <p className="font-semibold">Riverine flooding — Coming soon</p>
+            <p className="mt-1">No river flood results are shown, because the river model is not ready. It needs: Ravi inflow hydrographs (e.g. Aug 2025: 219,770 cusecs at Shahdara), surveyed channel and flood bunds, and a check against the Sentinel-1 flood map. Switch back to <button className="underline" onClick={() => setFloodType('flash')}>Flash flood</button> to see the rain results.</p>
+          </div>
+        )}
         <div role="tablist" className="mt-2 flex gap-3 border-b border-slate-200 text-[12px]">
-          {([['example', 'Example storms'], ['mine', 'My simulations'], ['alerts', 'Alerts']] as const).map(([k, l]) => (
+          {([['example', 'Example storms'], ['mine', 'My simulations'], ['alerts', 'Alerts'], ['data', 'Data']] as const).map(([k, l]) => (
             <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`-mb-px border-b-2 pb-1.5 ${tab === k ? 'border-slate-900 font-medium text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{l}</button>
           ))}
         </div>
@@ -319,6 +382,8 @@ export default function StormView() {
           </div>
         )}
 
+        {tab === 'data' && <InputsTab />}
+
         {tab === 'mine' && (
           <div className="mt-2 space-y-1.5">
             <p className="text-[11px] text-slate-500">Project scenarios (the storms set for this study; S1 is also run in HEC-RAS).</p>
@@ -328,6 +393,7 @@ export default function StormView() {
             <p className="pt-1 text-[11px] text-slate-500">
               Your own storms: draw an area and a rain amount in the <Link to="/map" className="underline">rain test</Link>, or save scenarios in the <Link to="/scenarios" className="underline">Scenario Lab</Link>.
             </p>
+            {index && <CompareTab storms={index.storms} build={BUILD} value={cmp} onChange={setCmp} />}
           </div>
         )}
 
@@ -398,7 +464,9 @@ export default function StormView() {
           <ChipBtn on={chips.realistic} onClick={() => toggle('realistic')}>Realistic</ChipBtn>
           <ChipBtn on={chips.lightning} onClick={() => toggle('lightning')}>Lightning</ChipBtn>
           <span className="ml-auto" />
+          <button onClick={startFlight} disabled={!stats} className="rounded-full bg-sky-700 px-3 py-1 text-[11px] font-medium text-white disabled:opacity-40">✈ Bird's-eye flight</button>
           <button onClick={startTour} disabled={!stats} className="rounded-full bg-slate-900 px-3 py-1 text-[11px] font-medium text-white disabled:opacity-40">▶ Guided tour</button>
+          {step >= 0 && <button onClick={() => setStep(-1)} className="rounded-full border border-slate-300 px-2 py-1 text-[11px]">■ Stop</button>}
         </div>
         {storm && stats ? (
           <Timeline storm={storm} frames={stats.frames} tMin={tMin} onSeek={(t) => { setTMin(t); }} />

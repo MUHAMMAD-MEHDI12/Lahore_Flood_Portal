@@ -153,7 +153,7 @@
     },
     {
       "id": "flood_extent_events",
-      "name": "Flood extent by event",
+      "name": "Flood extent by event (riverine) — Coming soon",
       "group": "Flood model",
       "path": "data/demo/flood_extent_events.geojson",
       "type": "geojson-polygon",
@@ -164,11 +164,12 @@
         "fillOpacity": 0.3
       },
       "units": null,
-      "source": "PLACEHOLDER — observed extents require Sentinel-1 processing, which is not yet done",
+      "source": "Coming soon — no fake river flood results are shown. Needs observed extents (Sentinel-1) and the riverine model.",
       "data_date": null,
-      "status": "demo",
+      "status": "pending",
       "crs": "EPSG:4326",
-      "defaultOn": false
+      "defaultOn": false,
+      "available": false
     },
     {
       "id": "gauges",
